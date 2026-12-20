@@ -1,0 +1,37 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Node / Frontend
+node_modules/
+dist/
+build/
+.vite/
+*.local
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Data & local caches (keep raw candidate CVs / vector caches out of Git)
+seed/raw/
+seed/uploads/
+ai/.cache/
+backend/storage/
+*.sqlite3
+*.db
+
+# Logs
+*.log
