@@ -1,2 +1,3 @@
-// Placeholder for AuthContext, ProtectedRoute(allowedRoles), and demo mode helpers.
-export {}
+export { AuthProvider, useAuth } from "./AuthContext";
+export { ProtectedRoute } from "./ProtectedRoute";
+export { getRoleHome } from "./roleHome";
