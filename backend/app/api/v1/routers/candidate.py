@@ -1,0 +1,210 @@
+"""Endpoints 16-18: Candidate magic-link portal (no internal JWT)."""
+from datetime import datetime
+from uuid import UUID
+
+from fastapi import APIRouter, Depends
+from sqlalchemy import and_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.enums import ApplicationStatus, InterviewStatus, OfferStatus
+from app.core.errors import AppError, ErrorCode
+from app.core.security import get_magic_context
+from app.db.session import get_session
+from app.models.tables import Application, Candidate, Document, Evaluation, Interview, JobOffer, JobOfferVersion, User
+from app.schemas import application as ap
+from app.schemas.common import Slot
+from app.services.audit import write_audit_log
+from app.services.notifications import create_notification, send_candidate_email
+
+router = APIRouter(tags=["candidate"])
+
+
+def _to_candidate_status(status: ApplicationStatus) -> ap.CandidateStatus:
+    if status == ApplicationStatus.RECEIVED:
+        return "RECEIVED"
+    if status in (ApplicationStatus.REJECTED, ApplicationStatus.FINAL_NOT_SELECTED):
+        return "NOT_RETAINED"
+    if status == ApplicationStatus.FINAL_SELECTED:
+        return "SELECTED"
+    return "IN_PROGRESS"
+
+
+def _to_candidate_interview(iv: Interview) -> ap.CandidateInterviewOut:
+    return ap.CandidateInterviewOut(
+        id=iv.id,
+        interview_type=iv.interview_type,
+        location_or_link=iv.location_or_link,
+        candidate_instructions=iv.candidate_instructions,
+        status=iv.status,
+        start_at=iv.start_at,
+        end_at=iv.end_at,
+        proposed_slots=[Slot.model_validate(s) for s in (iv.proposed_slots or [])],
+    )
+
+
+@router.get("/candidate/magic/{token}", response_model=ap.CandidateSpaceOut)
+async def magic_space(
+    ctx: tuple[Candidate, Application, JobOffer] = Depends(get_magic_context),
+    db: AsyncSession = Depends(get_session),
+):
+    candidate, application, offer = ctx
+    version = await db.scalar(select(JobOfferVersion).where(JobOfferVersion.id == offer.current_version_id))
+    interviews = (
+        await db.scalars(
+            select(Interview)
+            .where(Interview.application_id == application.id)
+            .order_by(Interview.created_at.desc())
+        )
+    ).all()
+    docs = (
+        await db.scalars(select(Document).where(Document.application_id == application.id, Document.is_purged.is_(False)))
+    ).all()
+
+    return ap.CandidateSpaceOut(
+        full_name=candidate.full_name,
+        applications=[
+            ap.CandidateApplicationOut(
+                application_id=application.id,
+                offer_title=version.title if version else "Position",
+                status=_to_candidate_status(application.status),
+                interviews=[_to_candidate_interview(iv) for iv in interviews],
+                documents=[ap.DocumentOut.model_validate(d) for d in docs],
+            )
+        ],
+    )
+
+
+@router.post("/candidate/magic/{token}/select-slot", response_model=ap.CandidateInterviewOut)
+async def magic_select_slot(
+    payload: ap.SelectSlotIn,
+    ctx: tuple[Candidate, Application, JobOffer] = Depends(get_magic_context),
+    db: AsyncSession = Depends(get_session),
+):
+    candidate, application, offer = ctx
+    if offer.status == OfferStatus.CLOSED:
+        raise AppError(ErrorCode.OFFER_CLOSED_ACCESS_REVOKED)
+
+    iv = await db.scalar(
+        select(Interview)
+        .where(Interview.id == payload.interview_id, Interview.application_id == application.id)
+        .with_for_update()
+    )
+    if not iv:
+        raise AppError(ErrorCode.NOT_FOUND)
+    if iv.status not in (InterviewStatus.PROPOSED, InterviewStatus.RESCHEDULE_REQUESTED):
+        raise AppError(ErrorCode.INVALID_STATE_TRANSITION, "Interview is not awaiting slot selection")
+
+    slot = next((s for s in (iv.proposed_slots or []) if s.get("slot_id") == payload.slot_id), None)
+    if not slot:
+        raise AppError(ErrorCode.NOT_FOUND, "Slot not found on this interview")
+
+    start_at = datetime.fromisoformat(slot["start_at"])
+    end_at = datetime.fromisoformat(slot["end_at"])
+
+    # Check atomic conflict for assigned evaluators
+    eval_ids = list(
+        (await db.scalars(select(Evaluation.evaluator_id).where(Evaluation.interview_id == iv.id))).all()
+    )
+    if eval_ids:
+        conflict = await db.scalar(
+            select(Interview.id)
+            .join(Evaluation, Evaluation.interview_id == Interview.id)
+            .where(
+                Evaluation.evaluator_id.in_(eval_ids),
+                Interview.id != iv.id,
+                Interview.status == InterviewStatus.CONFIRMED,
+                and_(Interview.start_at < end_at, Interview.end_at > start_at),
+            )
+            .limit(1)
+        )
+        if conflict:
+            raise AppError(ErrorCode.SLOT_UNAVAILABLE)
+
+    iv.start_at = start_at
+    iv.end_at = end_at
+    iv.status = InterviewStatus.CONFIRMED
+    application.status = ApplicationStatus.INTERVIEW_SCHEDULED
+
+    for eid in eval_ids:
+        await create_notification(
+            db,
+            user_id=eid,
+            type="INTERVIEW_CONFIRMED",
+            title="Interview confirmed",
+            body=f"{candidate.full_name} confirmed slot {start_at.isoformat()}.",
+            entity_type="interview",
+            entity_id=iv.id,
+        )
+    await create_notification(
+        db,
+        user_id=iv.scheduled_by,
+        type="INTERVIEW_CONFIRMED",
+        title="Candidate selected slot",
+        body=f"{candidate.full_name} confirmed {start_at.isoformat()}.",
+        entity_type="interview",
+        entity_id=iv.id,
+    )
+    await write_audit_log(
+        db,
+        actor_id=candidate.id,
+        actor_role="CANDIDATE",
+        action="INTERVIEW_SLOT_SELECTED",
+        entity_type="interview",
+        entity_id=iv.id,
+        offer_id=offer.id,
+        application_id=application.id,
+        meta={"slot_id": payload.slot_id, "start_at": start_at.isoformat()},
+    )
+    await db.commit()
+    await db.refresh(iv)
+
+    send_candidate_email(
+        candidate.email,
+        "Doxa — Interview Confirmed",
+        f"Hello {candidate.full_name},\n\nYour interview is confirmed for {start_at.isoformat()}.\n"
+        f"Location/Link: {iv.location_or_link}\nInstructions: {iv.candidate_instructions}\n",
+    )
+    return _to_candidate_interview(iv)
+
+
+@router.post("/candidate/magic/{token}/request-reschedule", response_model=ap.CandidateInterviewOut)
+async def magic_request_reschedule(
+    payload: ap.RescheduleRequestIn,
+    ctx: tuple[Candidate, Application, JobOffer] = Depends(get_magic_context),
+    db: AsyncSession = Depends(get_session),
+):
+    candidate, application, offer = ctx
+    iv = await db.scalar(
+        select(Interview).where(Interview.id == payload.interview_id, Interview.application_id == application.id)
+    )
+    if not iv:
+        raise AppError(ErrorCode.NOT_FOUND)
+    if iv.status not in (InterviewStatus.PROPOSED, InterviewStatus.CONFIRMED):
+        raise AppError(ErrorCode.INVALID_STATE_TRANSITION)
+
+    iv.candidate_constraint_text = payload.constraint_text
+    iv.status = InterviewStatus.RESCHEDULE_REQUESTED
+
+    await create_notification(
+        db,
+        user_id=iv.scheduled_by,
+        type="RESCHEDULE_REQUESTED",
+        title="Candidate requested reschedule",
+        body=f"{candidate.full_name}: {payload.constraint_text}",
+        entity_type="interview",
+        entity_id=iv.id,
+    )
+    await write_audit_log(
+        db,
+        actor_id=candidate.id,
+        actor_role="CANDIDATE",
+        action="INTERVIEW_RESCHEDULE_REQUESTED",
+        entity_type="interview",
+        entity_id=iv.id,
+        offer_id=offer.id,
+        application_id=application.id,
+        reason=payload.constraint_text,
+    )
+    await db.commit()
+    await db.refresh(iv)
+    return _to_candidate_interview(iv)

@@ -55,13 +55,14 @@ class ApplicationOut(Response):
     created_at: datetime
     evaluated_at: datetime | None
     retention_expires_at: datetime | None
+    transmitted_at: datetime | None = None
+    final_outcome: str | None = None
 
 
 class ApplicationDetailOut(ApplicationOut):
     preselection_reason: str | None
     manager_opinion: str | None
     manager_stance: ManagerStance | None
-    transmitted_to_drh_at: datetime | None
     documents: list[DocumentOut]
     interviews: list[InterviewOut]
     evaluations: list[EvaluationOut]  # operational evaluators only receive their own

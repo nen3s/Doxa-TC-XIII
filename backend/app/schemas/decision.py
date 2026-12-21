@@ -5,8 +5,15 @@ from uuid import UUID
 
 from pydantic import Field, model_validator
 
-from app.core.enums import ApplicationStatus, FinalOutcome, FinalVote, Recommendation
+from app.core.enums import (
+    ApplicationStatus,
+    EvaluationStatus,
+    FinalOutcome,
+    FinalVote,
+    Recommendation,
+)
 from app.schemas.common import Request, Response
+from app.schemas.interview import SuggestedQuestion
 
 
 class ScoreIn(Request):
@@ -15,16 +22,19 @@ class ScoreIn(Request):
     comment: str | None = None
 
 
-class EvaluationIn(Request):
+class EvaluationPutIn(Request):
     scores: list[ScoreIn] = Field(min_length=1)
-    overall_comment: str = Field(min_length=1)
-    recommendation: Recommendation
+    overall_comment: str | None = None
+    recommendation: Recommendation | None = None
+    submit: bool = False
 
     @model_validator(mode="after")
-    def unique_criteria(self):
+    def validate_submission(self):
         ids = [s.criterion_id for s in self.scores]
         if len(ids) != len(set(ids)):
             raise ValueError("duplicate criterion")
+        if self.submit and (not self.overall_comment or self.recommendation is None):
+            raise ValueError("overall_comment and recommendation are required when submitting")
         return self
 
 
@@ -38,11 +48,14 @@ class EvaluationOut(Response):
     id: UUID
     interview_id: UUID
     evaluator_id: UUID
-    grid_id: UUID
-    overall_comment: str
-    recommendation: Recommendation
-    submitted_at: datetime
-    scores: list[ScoreOut]
+    offer_version_id: UUID
+    assigned_skills: list[str]
+    status: EvaluationStatus
+    ai_suggested_questions: list[SuggestedQuestion] = []
+    overall_comment: str | None
+    recommendation: Recommendation | None
+    submitted_at: datetime | None
+    scores: list[ScoreOut] = []
 
 
 class RankedEvaluation(Response):
@@ -67,17 +80,11 @@ class RankedCandidate(Response):
 
 class RankingOut(Response):
     offer_id: UUID
-    grid_id: UUID
     candidates: list[RankedCandidate]
 
 
 class VoteIn(Request):
     vote: Literal["APPROVE", "REJECT", "REQUEST_COMPLEMENT"]
-    comment: str = Field(min_length=1)
-
-
-class RecordDecisionIn(Request):
-    outcome: Literal["SELECTED", "NOT_SELECTED"]
     comment: str = Field(min_length=1)
 
 
@@ -90,6 +97,5 @@ class FinalDecisionOut(Response):
     manager_comment: str | None
     manager_voted_at: datetime | None
     final_outcome: FinalOutcome
-    record_comment: str | None
-    recorded_by: UUID | None
-    recorded_at: datetime | None
+    decision_recorded_by: UUID | None
+    decision_recorded_at: datetime | None

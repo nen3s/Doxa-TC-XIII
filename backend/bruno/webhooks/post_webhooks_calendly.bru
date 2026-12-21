@@ -1,0 +1,28 @@
+meta {
+  name: Calendly Webhook Receiver
+  type: http
+  seq: 58
+}
+
+post {
+  url: {{baseUrl}}/api/v1/webhooks/calendly
+  body: json
+  auth: none
+}
+
+headers {
+  Calendly-Webhook-Signature: t=1700000000,v1=REPLACE_WITH_HMAC_SHA256
+}
+
+body:json {
+  {
+    "event": "invitee.created",
+    "created_at": "2030-01-02T10:00:00.000000Z",
+    "payload": {
+      "event": "https://api.calendly.com/scheduled_events/00000000-0000-4000-8000-000000000001",
+      "uri": "https://api.calendly.com/scheduled_events/00000000-0000-4000-8000-000000000001/invitees/00000000-0000-4000-8000-000000000002",
+      "email": "candidate@example.dz",
+      "name": "Candidate Name"
+    }
+  }
+}

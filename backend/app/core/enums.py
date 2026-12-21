@@ -13,6 +13,7 @@ class Role(_E):
     RECRUITER = "RECRUITER"
     INTERNAL_EVALUATOR = "INTERNAL_EVALUATOR"
     OPERATIONAL_EVALUATOR = "OPERATIONAL_EVALUATOR"
+    ADMIN = "ADMIN"
     CANDIDATE = "CANDIDATE"
 
 
@@ -128,3 +129,22 @@ class ManagerStance(_E):
     FAVORABLE = "FAVORABLE"
     RESERVED = "RESERVED"
     UNFAVORABLE = "UNFAVORABLE"
+
+
+# Calendly integration addendum (PRD §9)
+class CalendarProvider(_E):
+    CALENDLY = "CALENDLY"
+
+
+class CalendarIntegrationStatus(_E):
+    CONNECTED = "CONNECTED"
+    REAUTH_REQUIRED = "REAUTH_REQUIRED"
+    DISCONNECTED = "DISCONNECTED"
+    ERROR = "ERROR"
+
+
+class EvaluationStatus(_E):
+    ASSIGNED = "ASSIGNED"
+    DRAFT = "DRAFT"
+    SUBMITTED = "SUBMITTED"
+    DECLINED = "DECLINED"

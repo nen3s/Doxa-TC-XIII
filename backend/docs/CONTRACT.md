@@ -1,6 +1,6 @@
-# API contract (Phase 0)
+# API contract (Full Implementation)
 
-Source of truth: `openapi.json` (endpoints and schemas), `app/core/enums.py`, `app/core/errors.py`.
+Source of truth: `app/api/v1/routes.py` (45 core endpoints + 6 Calendly routes = 51 `/api/v1` operations), `app/core/enums.py`, `app/core/errors.py`.
 Base path `/api/v1`. Errors: `{"detail": "...", "code": "..."}`. Timestamps need a timezone.
 Lists with `page` and `size` return `{items, total, page, size}`.
 
@@ -24,6 +24,11 @@ Lists with `page` and `size` return `{items, total, page, size}`.
 | `SLOT_UNAVAILABLE` | 409 | Slot is no longer available |
 | `DUPLICATE_RESOURCE` | 409 | Resource already exists |
 | `CONFIRMATION_TOKEN_INVALID` | 409 | Invalid, expired or used confirmation token |
+| `INTEGRATION_NOT_CONNECTED` | 409 | Calendar integration is not connected |
+| `OAUTH_STATE_INVALID` | 400 | Invalid or expired OAuth state |
+| `INVALID_WEBHOOK_SIGNATURE` | 401 | Invalid webhook signature |
+| `PROVIDER_RATE_LIMITED` | 429 | External calendar provider rate limit exceeded |
+| `PROVIDER_UNAVAILABLE` | 503 | External calendar provider unavailable |
 | `RESOURCE_PURGED` | 410 | Data was purged under the retention policy |
 | `VALIDATION_ERROR` | 422 | Validation error |
 | `GRID_WEIGHTS_INVALID` | 422 | Criteria weights must sum to 100 |

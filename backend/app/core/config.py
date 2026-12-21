@@ -23,6 +23,16 @@ class Settings(BaseSettings):
     smtp_port: int = 1025
     smtp_from: str = "recrutement@doxa.dz"
 
+    # Calendly OAuth integration (PRD §9)
+    calendly_client_id: str = ""
+    calendly_client_secret: str = ""
+    calendly_redirect_uri: str = "http://127.0.0.1:8000/api/v1/integrations/calendly/callback"
+    calendly_webhook_signing_key: str = ""
+    calendly_token_encryption_key: str = ""
+    calendly_oauth_base_url: str = "https://auth.calendly.com"
+    calendly_api_base_url: str = "https://api.calendly.com"
+    calendly_oauth_state_ttl_minutes: int = 10
+
 
 @lru_cache
 def get_settings() -> Settings:

@@ -1,0 +1,16 @@
+meta {
+  name: Calendly OAuth Callback
+  type: http
+  seq: 54
+}
+
+get {
+  url: {{baseUrl}}/api/v1/integrations/calendly/callback
+  body: none
+  auth: none
+}
+
+params:query {
+  code: SAMPLE_AUTH_CODE
+  state: SAMPLE_OAUTH_STATE
+}

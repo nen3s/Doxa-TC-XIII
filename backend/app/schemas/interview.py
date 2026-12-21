@@ -1,10 +1,16 @@
 """Scheduling and availability (step 7)."""
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import Field, model_validator
 
-from app.core.enums import EvaluatorAssignmentStatus, InterviewStatus, InterviewType
+from app.core.enums import (
+    CalendarProvider,
+    EvaluationStatus,
+    InterviewType,
+    InterviewStatus,
+)
 from app.schemas.common import Request, Response, Slot, TimeRange
 
 
@@ -43,7 +49,7 @@ class DeclineIn(Request):
 class AssignmentOut(Response):
     evaluator_id: UUID
     assigned_skills: list[str]
-    status: EvaluatorAssignmentStatus
+    status: EvaluationStatus
 
 
 class SuggestedQuestion(Request):
@@ -55,7 +61,7 @@ class SuggestedQuestion(Request):
 class InterviewOut(Response):
     id: UUID
     application_id: UUID
-    grid_id: UUID
+    offer_version_id: UUID
     interview_type: InterviewType
     status: InterviewStatus
     start_at: datetime | None
@@ -65,8 +71,13 @@ class InterviewOut(Response):
     location_or_link: str
     candidate_instructions: str
     rescheduled_from_id: UUID | None
-    evaluators: list[AssignmentOut]
-    ai_suggested_questions: list[SuggestedQuestion]
+    evaluators: list[AssignmentOut] = []
+    calendar_provider: CalendarProvider | None = None
+    provider_event_uri: str | None = None
+    provider_invitee_uri: str | None = None
+    provider_cancel_url: str | None = None
+    provider_reschedule_url: str | None = None
+    provider_booking_status: str | None = None
 
 
 class AvailabilityIn(TimeRange):
@@ -93,3 +104,4 @@ class UnavailabilityOut(Response):
 class FreeSlot(Response):
     start_at: datetime
     end_at: datetime
+    source: Literal["CALENDLY", "DOXA"] = "DOXA"

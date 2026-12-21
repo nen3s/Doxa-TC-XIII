@@ -16,7 +16,7 @@ class UserOut(Response):
     email: str
     full_name: str
     role: Role
-    department_id: UUID | None
+    department: str | None
     skills: list[str]
 
 

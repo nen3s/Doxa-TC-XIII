@@ -1,4 +1,4 @@
-"""The 20 tables of PRD §7.1 with the approved changes."""
+"""The 15 core ERD tables plus calendar_integrations (16 tables total)."""
 from datetime import date, datetime
 from uuid import UUID
 
@@ -13,10 +13,10 @@ from app.core.config import get_settings
 from app.db.base import Base, Created, Updated, UUIDPk, pg_enum
 
 __all__ = [
-    "Department", "User", "RecruitmentRequest", "JobOffer", "JobOfferVersion", "EvaluationGrid",
-    "EvaluationCriterion", "RecruitmentStrategy", "Candidate", "Application", "Document",
-    "DocumentChunk", "AvailabilitySlot", "Interview", "InterviewEvaluator", "Evaluation",
-    "EvaluationScore", "FinalDecision", "Notification", "AuditLog",
+    "User", "RecruitmentRequest", "JobOffer", "JobOfferVersion", "EvaluationCriterion",
+    "Candidate", "Application", "Document", "DocumentChunk", "AvailabilitySlot",
+    "Interview", "Evaluation", "EvaluationScore", "Notification", "AuditLog",
+    "CalendarIntegration",
 ]
 
 EMPTY_ARRAY = text("'{}'")
@@ -32,18 +32,13 @@ def strings(default: bool = False):
     return mapped_column(ARRAY(Text), server_default=EMPTY_ARRAY if default else None)
 
 
-class Department(UUIDPk, Base):
-    __tablename__ = "departments"
-    name: Mapped[str] = mapped_column(String(100), unique=True)
-
-
 class User(UUIDPk, Created, Base):
     __tablename__ = "users"
     email: Mapped[str] = mapped_column(String(320), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     full_name: Mapped[str] = mapped_column(String(255))
     role: Mapped[E.Role] = mapped_column(pg_enum(E.Role, "role"), index=True)
-    department_id: Mapped[UUID | None] = fk("departments.id")
+    department: Mapped[str | None] = mapped_column(String(100))
     skills: Mapped[list[str]] = strings(default=True)
     is_active: Mapped[bool] = mapped_column(server_default=text("true"))
 
@@ -52,7 +47,7 @@ class RecruitmentRequest(UUIDPk, Updated, Base):
     __tablename__ = "recruitment_requests"
     __table_args__ = (CK("headcount > 0", name="headcount_positive"),)
     requester_id: Mapped[UUID] = fk("users.id")
-    department_id: Mapped[UUID] = fk("departments.id")
+    department: Mapped[str] = mapped_column(String(100))
     title: Mapped[str] = mapped_column(String(255))
     reason: Mapped[E.RequestReason] = mapped_column(pg_enum(E.RequestReason, "request_reason"))
     locations: Mapped[list[str]] = strings()
@@ -61,6 +56,7 @@ class RecruitmentRequest(UUIDPk, Updated, Base):
     missions: Mapped[str] = mapped_column(Text)
     must_have_skills: Mapped[list[str]] = strings()
     learnable_skills: Mapped[list[str]] = strings(default=True)
+    proposed_criteria: Mapped[list[dict]] = mapped_column(JSONB, server_default=text("'[]'"))
     status: Mapped[E.RequestStatus] = mapped_column(
         pg_enum(E.RequestStatus, "request_status"), server_default="DRAFT", index=True)
     drh_comment: Mapped[str | None] = mapped_column(Text)
@@ -74,6 +70,15 @@ class JobOffer(UUIDPk, Created, Base):
         pg_enum(E.OfferStatus, "offer_status"), server_default="DRAFT", index=True)
     current_version_id: Mapped[UUID | None] = mapped_column(ForeignKey(
         "job_offer_versions.id", use_alter=True, name="fk_job_offers_current_version_id"))
+    strategy_channels: Mapped[list[E.SearchChannel]] = mapped_column(
+        ARRAY(pg_enum(E.SearchChannel, "search_channel")), server_default=EMPTY_ARRAY)
+    strategy_notes: Mapped[str | None] = mapped_column(Text)
+    strategy_status: Mapped[E.StrategyStatus] = mapped_column(
+        pg_enum(E.StrategyStatus, "strategy_status"), server_default="PROPOSED")
+    strategy_validated_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    strategy_drh_comment: Mapped[str | None] = mapped_column(Text)
+    grid_validated_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    grid_frozen_at: Mapped[datetime | None]
     closed_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     closed_at: Mapped[datetime | None]
 
@@ -92,40 +97,15 @@ class JobOfferVersion(UUIDPk, Created, Base):
     created_by: Mapped[UUID] = fk("users.id", index=False)
 
 
-class EvaluationGrid(UUIDPk, Created, Base):
-    __tablename__ = "evaluation_grids"
-    offer_version_id: Mapped[UUID] = fk("job_offer_versions.id", unique=True, index=False)
-    status: Mapped[E.GridStatus] = mapped_column(
-        pg_enum(E.GridStatus, "grid_status"), server_default="PROPOSED")
-    proposed_by: Mapped[UUID] = fk("users.id", index=False)
-    validated_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
-    frozen_at: Mapped[datetime | None]
-    copied_from_grid_id: Mapped[UUID | None] = mapped_column(ForeignKey("evaluation_grids.id"))
-    # Rejection keeps status PROPOSED (the GridStatus enum is frozen).
-    rejected_at: Mapped[datetime | None]
-    drh_comment: Mapped[str | None] = mapped_column(Text)
-
-
 class EvaluationCriterion(UUIDPk, Base):
     __tablename__ = "evaluation_criteria"
     __table_args__ = (CK("weight > 0 AND weight <= 100", name="weight_range"),
                       CK("max_score > 0", name="max_score_positive"))
-    grid_id: Mapped[UUID] = fk("evaluation_grids.id", ondelete="CASCADE")
+    offer_id: Mapped[UUID] = fk("job_offers.id", ondelete="CASCADE")
     label: Mapped[str] = mapped_column(String(255))
     category: Mapped[E.CriterionCategory] = mapped_column(pg_enum(E.CriterionCategory, "criterion_category"))
     weight: Mapped[int]
     max_score: Mapped[int] = mapped_column(server_default=text("20"))
-
-
-class RecruitmentStrategy(UUIDPk, Updated, Base):
-    __tablename__ = "recruitment_strategies"
-    offer_id: Mapped[UUID] = fk("job_offers.id")
-    channels: Mapped[list[E.SearchChannel]] = mapped_column(ARRAY(pg_enum(E.SearchChannel, "search_channel")))
-    notes: Mapped[str | None] = mapped_column(Text)
-    status: Mapped[E.StrategyStatus] = mapped_column(
-        pg_enum(E.StrategyStatus, "strategy_status"), server_default="PROPOSED")
-    validated_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
-    drh_comment: Mapped[str | None] = mapped_column(Text)
 
 
 class Candidate(UUIDPk, Created, Base):
@@ -133,8 +113,6 @@ class Candidate(UUIDPk, Created, Base):
     email: Mapped[str] = mapped_column(String(320), unique=True)
     full_name: Mapped[str] = mapped_column(String(255))
     phone: Mapped[str | None] = mapped_column(String(50))
-    access_token_hash: Mapped[str] = mapped_column(String(64), unique=True)
-    token_version: Mapped[int] = mapped_column(server_default=text("1"))
     anonymized_at: Mapped[datetime | None]
 
 
@@ -148,11 +126,20 @@ class Application(UUIDPk, Created, Base):
         pg_enum(E.ApplicationStatus, "application_status"), server_default="RECEIVED", index=True)
     preselection_reason: Mapped[str | None] = mapped_column(Text)
     preselected_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
-    manager_opinion_requested_at: Mapped[datetime | None]
     manager_opinion: Mapped[str | None] = mapped_column(Text)
     manager_stance: Mapped[E.ManagerStance | None] = mapped_column(pg_enum(E.ManagerStance, "manager_stance"))
     manager_opinion_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
-    transmitted_to_drh_at: Mapped[datetime | None]
+    transmitted_at: Mapped[datetime | None]
+    drh_vote: Mapped[E.FinalVote] = mapped_column(pg_enum(E.FinalVote, "final_vote"), server_default="PENDING")
+    drh_comment: Mapped[str | None] = mapped_column(Text)
+    drh_voted_at: Mapped[datetime | None]
+    manager_vote: Mapped[E.FinalVote] = mapped_column(pg_enum(E.FinalVote, "final_vote"), server_default="PENDING")
+    manager_comment: Mapped[str | None] = mapped_column(Text)
+    manager_voted_at: Mapped[datetime | None]
+    final_outcome: Mapped[E.FinalOutcome] = mapped_column(
+        pg_enum(E.FinalOutcome, "final_outcome"), server_default="PENDING")
+    decision_recorded_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    decision_recorded_at: Mapped[datetime | None]
     evaluated_at: Mapped[datetime | None]
     retention_expires_at: Mapped[datetime | None]
     is_purged: Mapped[bool] = mapped_column(server_default=FALSE)
@@ -181,13 +168,10 @@ class Document(UUIDPk, Base):
 class DocumentChunk(UUIDPk, Base):
     __tablename__ = "document_chunks"
     __table_args__ = (
-        Index(None, "offer_id", "application_id"),
         Index("ix_document_chunks_embedding_hnsw", "embedding", postgresql_using="hnsw",
               postgresql_ops={"embedding": "vector_cosine_ops"}),
     )
     document_id: Mapped[UUID] = fk("documents.id", ondelete="CASCADE")
-    offer_id: Mapped[UUID] = fk("job_offers.id", index=False)
-    application_id: Mapped[UUID] = fk("applications.id")
     section: Mapped[str | None] = mapped_column(String(255))
     page: Mapped[int | None]
     content: Mapped[str] = mapped_column(Text)
@@ -206,10 +190,14 @@ class AvailabilitySlot(UUIDPk, Base):
 
 class Interview(UUIDPk, Updated, Base):
     __tablename__ = "interviews"
-    __table_args__ = (CK("(start_at IS NULL) = (end_at IS NULL) AND (end_at IS NULL OR end_at > start_at)",
-                         name="time_order"),)
+    __table_args__ = (
+        CK("(start_at IS NULL) = (end_at IS NULL) AND (end_at IS NULL OR end_at > start_at)",
+           name="time_order"),
+        Index(None, "provider_event_uri"),
+        Index(None, "provider_invitee_uri"),
+    )
     application_id: Mapped[UUID] = fk("applications.id")
-    grid_id: Mapped[UUID] = fk("evaluation_grids.id")  # pinned at scheduling time
+    offer_version_id: Mapped[UUID] = fk("job_offer_versions.id")
     interview_type: Mapped[E.InterviewType] = mapped_column(pg_enum(E.InterviewType, "interview_type"))
     start_at: Mapped[datetime | None]
     end_at: Mapped[datetime | None]
@@ -221,17 +209,13 @@ class Interview(UUIDPk, Updated, Base):
         pg_enum(E.InterviewStatus, "interview_status"), server_default="PROPOSED", index=True)
     scheduled_by: Mapped[UUID] = fk("users.id", index=False)
     rescheduled_from_id: Mapped[UUID | None] = mapped_column(ForeignKey("interviews.id"))
-    ai_suggested_questions: Mapped[list[dict]] = mapped_column(JSONB, server_default=text("'[]'"))
-
-
-class InterviewEvaluator(UUIDPk, Base):
-    __tablename__ = "interview_evaluators"
-    __table_args__ = (UQ("interview_id", "evaluator_id"),)
-    interview_id: Mapped[UUID] = fk("interviews.id", ondelete="CASCADE", index=False)
-    evaluator_id: Mapped[UUID] = fk("users.id")
-    assigned_skills: Mapped[list[str]] = strings(default=True)
-    status: Mapped[E.EvaluatorAssignmentStatus] = mapped_column(
-        pg_enum(E.EvaluatorAssignmentStatus, "evaluator_assignment_status"), server_default="ASSIGNED")
+    calendar_provider: Mapped[E.CalendarProvider | None] = mapped_column(
+        pg_enum(E.CalendarProvider, "calendar_provider"))
+    provider_event_uri: Mapped[str | None] = mapped_column(Text)
+    provider_invitee_uri: Mapped[str | None] = mapped_column(Text)
+    provider_cancel_url: Mapped[str | None] = mapped_column(Text)
+    provider_reschedule_url: Mapped[str | None] = mapped_column(Text)
+    provider_booking_status: Mapped[str | None] = mapped_column(String(64))
 
 
 class Evaluation(UUIDPk, Base):
@@ -239,10 +223,14 @@ class Evaluation(UUIDPk, Base):
     __table_args__ = (UQ("interview_id", "evaluator_id"),)
     interview_id: Mapped[UUID] = fk("interviews.id", index=False)
     evaluator_id: Mapped[UUID] = fk("users.id")
-    grid_id: Mapped[UUID] = fk("evaluation_grids.id")
-    overall_comment: Mapped[str] = mapped_column(Text)
-    recommendation: Mapped[E.Recommendation] = mapped_column(pg_enum(E.Recommendation, "recommendation"))
-    submitted_at: Mapped[datetime] = mapped_column(server_default=text("now()"))
+    offer_version_id: Mapped[UUID] = fk("job_offer_versions.id")
+    assigned_skills: Mapped[list[str]] = strings(default=True)
+    status: Mapped[E.EvaluationStatus] = mapped_column(
+        pg_enum(E.EvaluationStatus, "evaluation_status"), server_default="ASSIGNED")
+    ai_suggested_questions: Mapped[list[dict]] = mapped_column(JSONB, server_default=text("'[]'"))
+    overall_comment: Mapped[str | None] = mapped_column(Text)
+    recommendation: Mapped[E.Recommendation | None] = mapped_column(pg_enum(E.Recommendation, "recommendation"))
+    submitted_at: Mapped[datetime | None]
 
 
 class EvaluationScore(UUIDPk, Base):
@@ -252,22 +240,6 @@ class EvaluationScore(UUIDPk, Base):
     criterion_id: Mapped[UUID] = fk("evaluation_criteria.id")
     score: Mapped[float] = mapped_column(Numeric(5, 2))
     comment: Mapped[str | None] = mapped_column(Text)
-
-
-class FinalDecision(UUIDPk, Base):
-    __tablename__ = "final_decisions"
-    application_id: Mapped[UUID] = fk("applications.id", unique=True, index=False)
-    drh_vote: Mapped[E.FinalVote] = mapped_column(pg_enum(E.FinalVote, "final_vote"), server_default="PENDING")
-    drh_comment: Mapped[str | None] = mapped_column(Text)
-    drh_voted_at: Mapped[datetime | None]
-    manager_vote: Mapped[E.FinalVote] = mapped_column(pg_enum(E.FinalVote, "final_vote"), server_default="PENDING")
-    manager_comment: Mapped[str | None] = mapped_column(Text)
-    manager_voted_at: Mapped[datetime | None]
-    final_outcome: Mapped[E.FinalOutcome] = mapped_column(
-        pg_enum(E.FinalOutcome, "final_outcome"), server_default="PENDING")
-    record_comment: Mapped[str | None] = mapped_column(Text)
-    recorded_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
-    recorded_at: Mapped[datetime | None]
 
 
 class Notification(UUIDPk, Created, Base):
@@ -288,7 +260,6 @@ class AuditLog(UUIDPk, Created, Base):
         Index(None, "entity_type", "entity_id"),
         Index(None, "offer_id", "created_at"),
         Index(None, "application_id", "created_at"),
-        # A scheduling confirmation token can be consumed only once.
         Index("uq_audit_logs_confirmation_jti", text("(metadata ->> 'confirmation_jti')"), unique=True,
               postgresql_where=text("action = 'AI_SCHEDULING_COMMIT'")),
     )
@@ -302,3 +273,20 @@ class AuditLog(UUIDPk, Created, Base):
     offer_version: Mapped[str | None] = mapped_column(String(20))
     reason: Mapped[str | None] = mapped_column(Text)
     meta: Mapped[dict] = mapped_column("metadata", JSONB, server_default=text("'{}'"))
+
+
+class CalendarIntegration(UUIDPk, Updated, Base):
+    __tablename__ = "calendar_integrations"
+    __table_args__ = (UQ("user_id", "provider"),)
+    user_id: Mapped[UUID] = fk("users.id")
+    provider: Mapped[E.CalendarProvider] = mapped_column(
+        pg_enum(E.CalendarProvider, "calendar_provider"), server_default="CALENDLY")
+    provider_user_uri: Mapped[str] = mapped_column(Text)
+    provider_organization_uri: Mapped[str | None] = mapped_column(Text)
+    access_token_encrypted: Mapped[str] = mapped_column(Text)
+    refresh_token_encrypted: Mapped[str] = mapped_column(Text)
+    token_expires_at: Mapped[datetime] = mapped_column(index=True)
+    scopes: Mapped[list[str]] = strings(default=True)
+    status: Mapped[E.CalendarIntegrationStatus] = mapped_column(
+        pg_enum(E.CalendarIntegrationStatus, "calendar_integration_status"),
+        server_default="CONNECTED", index=True)

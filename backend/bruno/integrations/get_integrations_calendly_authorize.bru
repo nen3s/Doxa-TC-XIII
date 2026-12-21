@@ -1,0 +1,13 @@
+meta {
+  name: Calendly OAuth Authorize
+  type: http
+  seq: 53
+}
+
+get {
+  url: {{baseUrl}}/api/v1/integrations/calendly/authorize
+  body: none
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}
