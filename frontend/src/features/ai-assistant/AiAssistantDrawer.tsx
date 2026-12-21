@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Bot, Check, FileText, Send, X } from "lucide-react";
+import { AlertTriangle, Check, FileText, Send, Sparkles, X } from "lucide-react";
 import { cancelAiAction, confirmAiAction, sendAiChat } from "@/api/ai";
 import { tokenStore, USE_MOCKS } from "@/api/client";
 import type { Role } from "@/api/enums";
@@ -19,9 +19,7 @@ const QUICK_PROMPTS: Record<Exclude<Role, "CANDIDATE">, string[]> = {
     "Reprogramme les entretiens de Mehdi vers des créneaux libres",
     "Organise les entretiens des candidats présélectionnés",
   ],
-  OPERATIONAL_EVALUATOR: [
-    "Résume le parcours du candidat sur mes compétences assignées",
-  ],
+  OPERATIONAL_EVALUATOR: ["Résume le parcours du candidat sur mes compétences assignées"],
   MANAGER: ["Aide-moi à structurer ce besoin de recrutement"],
   DRH: ["Résume les divergences entre évaluateurs sur cette offre"],
 };
@@ -57,13 +55,13 @@ function getMockAiReply(role: Exclude<Role, "CANDIDATE">, prompt: string): AIRes
   return {
     session_id: "sess-demo",
     message:
-      "J'ai trouvé 2 profils mentionnant Power BI dans vos offres autorisées. Attention : l'un d'eux ne possède qu'une formation courte de 2 jours.",
+      "Voici les éléments vérifiés dans vos dossiers autorisés. Attention : l'un des profils ne possède qu'une formation courte de 2 jours.",
     citations: [
       {
         document_id: "doc-1",
         application_id: "app-1",
         filename: "CV_Sarah_Boudiaf.pdf",
-        section: "EXPERIENCE",
+        section: "Expériences · p. 2",
         excerpt:
           "2023–2025 : Analyste BI — Banque Extérieure. Création de 12 tableaux de bord Power BI...",
         warning: null,
@@ -72,9 +70,9 @@ function getMockAiReply(role: Exclude<Role, "CANDIDATE">, prompt: string): AIRes
         document_id: "doc-2",
         application_id: "app-2",
         filename: "CV_Karim_Mansouri.pdf",
-        section: "EDUCATION_TRAINING",
+        section: "Formation · p. 1",
         excerpt: "2024 : Formation intensive Power BI (2 jours).",
-        warning: "Formation courte uniquement (2 jours)",
+        warning: "Preuve faible — formation 2 jours",
       },
     ],
   };
@@ -115,7 +113,7 @@ export function AiAssistantDrawer({
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : "Service IA momentanément indisponible — veuillez réessayer.",
+          : "Service momentanément indisponible — réessayer",
       );
     },
   });
@@ -150,37 +148,48 @@ export function AiAssistantDrawer({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l bg-white shadow-2xl">
-      <div className="flex items-center justify-between border-b px-4 py-3">
-        <div className="flex items-center gap-2">
-          <Bot className="h-5 w-5 text-indigo-600" />
+    <div className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-[#e2e8f0] bg-white shadow-2xl">
+      {/* Deep Ocean header (Figma 124:393) */}
+      <div className="flex items-start justify-between bg-[#0d2b45] px-4 py-3.5 text-white">
+        <div className="flex items-start gap-2.5">
+          <div className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-lg bg-[#6ba7a0] text-[#0d2b45]">
+            <Sparkles className="h-4 w-4" />
+          </div>
           <div>
-            <p className="text-sm font-semibold text-slate-900">Assistant IA Doxa</p>
-            <p className="text-[11px] text-slate-500">
-              Rôle : {ROLE_LABELS[role]} · Validation humaine requise
-            </p>
+            <div className="flex items-center gap-2">
+              <p className="text-sm font-semibold">Assistant IA Doxa</p>
+              <span className="rounded-md bg-white/15 px-1.5 py-0.5 text-[10px] font-medium text-[#b7d4e6]">
+                HITL
+              </span>
+            </div>
+            <p className="text-[11px] text-[#b7d4e6]/85">Rôle : {ROLE_LABELS[role]}</p>
           </div>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="rounded-md p-1 text-slate-500 hover:bg-slate-100"
+          className="rounded-md p-1 text-[#b7d4e6] hover:bg-white/10 hover:text-white"
           aria-label="Fermer l'assistant IA"
         >
           <X className="h-5 w-5" />
         </button>
       </div>
 
+      {/* Mandatory transparency bar */}
+      <div className="flex items-center justify-between border-b border-[#e2e8f0] bg-[#eef3f7] px-4 py-2 text-[11px] text-[#0d2b45]">
+        <span className="font-medium">Assistance IA — ne remplace pas la décision humaine</span>
+        <span className="text-[#5b6b7a]">RAG v2</span>
+      </div>
+
       {/* Quick prompts */}
-      <div className="border-b bg-slate-50 px-4 py-2.5">
-        <p className="mb-1.5 text-[11px] font-medium text-slate-500">Suggestions :</p>
+      <div className="border-b border-[#e2e8f0] bg-[#f7f9fb] px-4 py-2.5">
         <div className="flex flex-wrap gap-1.5">
           {(QUICK_PROMPTS[role] ?? []).map((p) => (
             <button
               key={p}
               type="button"
               onClick={() => handleSend(p)}
-              className="rounded-full border bg-white px-2.5 py-1 text-left text-[11px] text-slate-700 hover:bg-slate-100"
+              className="rounded-full border border-[#e2e8f0] bg-white px-2.5 py-1 text-left text-[11px] text-[#0d2b45] hover:bg-[#eef3f7]"
             >
               {p}
             </button>
@@ -191,8 +200,8 @@ export function AiAssistantDrawer({
       {/* Conversation thread */}
       <div className="flex-1 space-y-3 overflow-y-auto p-4 text-xs">
         {turns.length === 0 && (
-          <p className="py-10 text-center text-slate-400">
-            Posez une question sur vos dossiers autorisés ou demandez une planification.
+          <p className="py-10 text-center text-[#5b6b7a]">
+            Posez une question sur les dossiers autorisés ou demandez une planification.
           </p>
         )}
 
@@ -202,10 +211,10 @@ export function AiAssistantDrawer({
             className={`space-y-2 ${turn.sender === "user" ? "text-right" : "text-left"}`}
           >
             <div
-              className={`inline-block max-w-[92%] rounded-xl px-3 py-2 ${
+              className={`inline-block max-w-[92%] rounded-2xl px-3.5 py-2.5 ${
                 turn.sender === "user"
-                  ? "bg-slate-900 text-white"
-                  : "border bg-slate-50 text-slate-800"
+                  ? "bg-[#0d2b45] text-white"
+                  : "border border-[#e2e8f0] bg-[#f7f9fb] text-[#0d2b45]"
               }`}
             >
               {turn.text}
@@ -215,14 +224,14 @@ export function AiAssistantDrawer({
             {turn.response?.citations?.map((cit) => (
               <div
                 key={`${cit.document_id}-${cit.section}`}
-                className="rounded-lg border border-slate-200 bg-white p-2.5 text-left"
+                className="rounded-xl border border-[#e2e8f0] bg-white p-3 text-left"
               >
                 <div className="flex flex-wrap items-center justify-between gap-1">
-                  <span className="inline-flex items-center gap-1 font-semibold text-slate-800">
-                    <FileText className="h-3.5 w-3.5 text-blue-600" />
-                    {cit.filename} · {cit.section}
+                  <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-[#0d2b45]">
+                    <FileText className="h-3.5 w-3.5 text-[#1e5a6e]" />
+                    [{cit.filename} · {cit.section}]
                   </span>
-                  {cit.warning && (
+                  {cit.warning ? (
                     <Badge
                       variant="outline"
                       className="border-amber-300 bg-amber-50 text-[10px] text-amber-900"
@@ -230,35 +239,54 @@ export function AiAssistantDrawer({
                       <AlertTriangle className="mr-1 h-3 w-3" />
                       {cit.warning}
                     </Badge>
+                  ) : (
+                    <Badge
+                      variant="outline"
+                      className="border-emerald-200 bg-emerald-50 text-[10px] text-emerald-800"
+                    >
+                      Preuve directe
+                    </Badge>
                   )}
                 </div>
-                <p className="mt-1 italic text-slate-600">« {cit.excerpt} »</p>
+                <p className="mt-1.5 italic text-[#5b6b7a]">« {cit.excerpt} »</p>
               </div>
             ))}
 
-            {/* HITL Proposed Action Card */}
+            {/* HITL Proposed Action Card (Figma 124:393) */}
             {turn.response?.proposed_action && (
-              <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50/70 p-3 text-left">
-                <p className="font-semibold text-amber-950">
-                  Action proposée (confirmation requise) : {turn.response.proposed_action.summary}
-                </p>
+              <div className="space-y-2.5 rounded-2xl border border-[#1e5a6e]/30 bg-[#eef3f7]/60 p-3.5 text-left">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold text-[#0d2b45]">
+                    Confirmation requise avant modification
+                  </p>
+                  <Badge variant="outline" className="border-[#1e5a6e]/30 bg-white text-[10px]">
+                    HITL · Audit tracé
+                  </Badge>
+                </div>
+                <p className="text-[11px] text-[#5b6b7a]">{turn.response.proposed_action.summary}</p>
 
                 {turn.response.proposed_action.diff_rows && (
-                  <div className="overflow-hidden rounded-lg border border-amber-200 bg-white">
+                  <div className="overflow-hidden rounded-xl border border-[#e2e8f0] bg-white">
                     <table className="w-full text-[11px]">
-                      <thead className="bg-amber-100/60 text-amber-950">
+                      <thead className="bg-[#f7f9fb] text-[#5b6b7a]">
                         <tr>
-                          <th className="px-2 py-1 text-left">Candidat</th>
-                          <th className="px-2 py-1 text-left">Avant</th>
-                          <th className="px-2 py-1 text-left">Après</th>
+                          <th className="px-2.5 py-1.5 text-left">Élément</th>
+                          <th className="px-2.5 py-1.5 text-left">Avant</th>
+                          <th className="px-2.5 py-1.5 text-left">Après</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-amber-100">
+                      <tbody className="divide-y divide-[#f1f5f8]">
                         {turn.response.proposed_action.diff_rows.map((row) => (
                           <tr key={row.label}>
-                            <td className="px-2 py-1 font-medium">{row.label}</td>
-                            <td className="px-2 py-1 text-slate-500 line-through">{row.before}</td>
-                            <td className="px-2 py-1 font-semibold text-emerald-800">{row.after}</td>
+                            <td className="px-2.5 py-1.5 font-medium text-[#0d2b45]">
+                              {row.label}
+                            </td>
+                            <td className="px-2.5 py-1.5 text-[#5b6b7a] line-through">
+                              {row.before}
+                            </td>
+                            <td className="px-2.5 py-1.5 font-semibold text-[#1e5a6e]">
+                              {row.after}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -274,24 +302,28 @@ export function AiAssistantDrawer({
                       : "Proposition annulée — aucune modification effectuée."}
                   </p>
                 ) : (
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Button
                       type="button"
                       size="sm"
                       onClick={() =>
                         handleConfirmAction(turn.id, turn.response!.proposed_action!.action_id)
                       }
+                      className="rounded-lg bg-[#1e5a6e] text-xs text-white hover:bg-[#164656]"
                     >
+                      <Check className="mr-1 h-3.5 w-3.5" />
                       Confirmer et exécuter
                     </Button>
                     <Button
                       type="button"
                       size="sm"
-                      variant="outline"
+                      variant="ghost"
                       onClick={() =>
                         handleCancelAction(turn.id, turn.response!.proposed_action!.action_id)
                       }
+                      className="text-xs text-red-600 hover:bg-red-50 hover:text-red-700"
                     >
+                      <X className="mr-1 h-3.5 w-3.5" />
                       Annuler
                     </Button>
                   </div>
@@ -302,11 +334,11 @@ export function AiAssistantDrawer({
         ))}
 
         {chatMutation.isPending && (
-          <p className="text-slate-500">L&apos;assistant analyse votre demande...</p>
+          <p className="text-[#5b6b7a]">L&apos;assistant analyse votre demande...</p>
         )}
 
         {errorMsg && (
-          <div className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-red-800">
+          <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-800">
             {errorMsg}
           </div>
         )}
@@ -318,16 +350,22 @@ export function AiAssistantDrawer({
           e.preventDefault();
           handleSend(input);
         }}
-        className="flex gap-2 border-t p-3"
+        className="flex gap-2 border-t border-[#e2e8f0] p-3"
       >
         <Input
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Posez une question..."
-          className="text-xs"
+          placeholder="Posez une question sur les dossiers de cette offre..."
+          className="rounded-xl bg-[#f7f9fb] text-xs"
         />
-        <Button type="submit" size="sm" disabled={chatMutation.isPending}>
-          <Send className="h-4 w-4" />
+        <Button
+          type="submit"
+          size="sm"
+          disabled={chatMutation.isPending}
+          className="rounded-xl bg-[#1e5a6e] text-white hover:bg-[#164656]"
+        >
+          Envoyer
+          <Send className="ml-1.5 h-3.5 w-3.5" />
         </Button>
       </form>
     </div>
