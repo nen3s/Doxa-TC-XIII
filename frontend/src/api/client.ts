@@ -8,7 +8,7 @@ export const tokenStore = {
 
 export class ApiError extends Error {
   status: number;
-  code?: string; // e.g. OFFER_CLOSED_ACCESS_REVOKED, SLOT_UNAVAILABLE
+  code?: string;
   constructor(status: number, message: string, code?: string) {
     super(message);
     this.status = status;
@@ -16,7 +16,7 @@ export class ApiError extends Error {
   }
 }
 
-type Query = Record<string, string | number | undefined>;
+type Query = Record<string, string | number | boolean | undefined>;
 
 export function withQuery(path: string, query: Query = {}) {
   const params = new URLSearchParams();
@@ -27,18 +27,24 @@ export function withQuery(path: string, query: Query = {}) {
   return text ? `${path}?${text}` : path;
 }
 
-// Backend errors look like { "detail": "...", "code": "..." }
 async function toApiError(res: Response) {
   const body = await res.json().catch(() => null);
-  const message = typeof body?.detail === "string" ? body.detail : res.statusText;
+  const message =
+    typeof body?.detail === "string"
+      ? body.detail
+      : typeof body?.message === "string"
+        ? body.message
+        : res.statusText || "Erreur réseau";
   return new ApiError(res.status, message, body?.code);
 }
 
-export function createClient(baseUrl: string) {
+export function createClient(baseUrl: string, { handleUnauthorized = true } = {}) {
   async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const headers = new Headers();
     const token = tokenStore.get();
-    if (token) headers.set("Authorization", `Bearer ${token}`);
+    if (token && !token.startsWith("mock:")) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
     if (body !== undefined) headers.set("Content-Type", "application/json");
 
     const res = await fetch(`${baseUrl}${path}`, {
@@ -47,9 +53,11 @@ export function createClient(baseUrl: string) {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
 
-    if (res.status === 401 && path !== "/auth/login") {
+    if (handleUnauthorized && res.status === 401 && path !== "/auth/login") {
       tokenStore.clear();
-      window.location.assign("/login");
+      if (window.location.pathname !== "/login") {
+        window.location.assign("/login");
+      }
     }
     if (!res.ok) throw await toApiError(res);
     return (res.status === 204 ? undefined : await res.json()) as T;
@@ -58,10 +66,16 @@ export function createClient(baseUrl: string) {
   return {
     get: <T>(path: string) => request<T>("GET", path),
     post: <T>(path: string, body?: unknown) => request<T>("POST", path, body),
+    put: <T>(path: string, body?: unknown) => request<T>("PUT", path, body),
     patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, body),
     delete: <T>(path: string) => request<T>("DELETE", path),
   };
 }
 
-export const api = createClient(import.meta.env.VITE_API_URL);
-export const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === "true";
+export const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000/api/v1";
+export const AI_URL = import.meta.env.VITE_AI_URL || "http://localhost:8001";
+export const api = createClient(API_URL);
+export const publicApi = createClient(API_URL, { handleUnauthorized: false });
+export const aiApi = createClient(AI_URL, { handleUnauthorized: false });
+export const USE_MOCKS = import.meta.env.VITE_USE_MOCKS !== "false";
+export const DEMO_MODE = import.meta.env.VITE_DEMO_MODE !== "false";
