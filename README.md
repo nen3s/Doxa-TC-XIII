@@ -42,7 +42,7 @@ Services locaux :
 ## Règles métier figées (à ne pas casser)
 
 - **Grille d'évaluation** : le **Manager** propose les critères → la **DRH** valide et fige par version (`PROPOSED → FROZEN`).
-- **Planification / reprogrammation** : l'**Évaluateur interne** planifie/reprogramme ; le **Recruteur** peut signaler une indisponibilité et est notifié.
+- **Planification / reprogrammation** : **exclusivement l'Évaluateur interne** (`CDC p. 4–6, 11` ; la mention « recruteur » en `CDC p. 8` est un erratum des auteurs). L'évaluateur opérationnel signale son indisponibilité ; le Recruteur est notifié et suit l'état en lecture seule.
 - **Clôture de l'offre** : réservée au **Recruteur** (`OPEN → CLOSED`) → révocation immédiate des accès `OPERATIONAL_EVALUATOR` aux CV de l'offre.
 - **Rétention** : candidatures évaluées conservées **1 an max** (`retention_expires_at`).
 - **Candidat** : **emails transactionnels (`Mailpit`) + mini-page `/c/:token`** (sans compte, 3–5 créneaux anonymisés, zéro LLM exposé).

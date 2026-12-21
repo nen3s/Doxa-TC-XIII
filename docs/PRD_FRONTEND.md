@@ -113,8 +113,7 @@ interface AIResponse {
    - Split-view avec **visionneuse document (PDF iframe/embed ou texte extrait)** + onglets pièces (`CV`, `Lettre`, `Diplôme`).
    - Surlignage des **extraits cités** lorsqu'on clique une citation dans le drawer IA.
    - Actions `Présélectionner` / `Écarter` (**motif obligatoire**, sélection rapide + texte) / `Demander avis Manager`.
-4. **Synthèse & Transmission DRH (`F12`)** : tableau scores officiels + état entretiens → bouton `Transmettre à la DRH`.
-5. **Action `Signaler une indisponibilité évaluateur`** (`F11`) : ouvre modale sans donner accès au planning de reprogrammation (réservé à l'évaluateur interne).
+4. **Synthèse & Transmission DRH (`F12`)** : tableau scores officiels + état entretiens (lecture seule, alertes `Désistement` visibles — reprogrammation réservée exclusivement à l'évaluateur interne ; erratum `CDC p. 8`) → bouton `Transmettre à la DRH`.
 
 #### Espace Évaluateur interne (`/coordinator/*` — `F02, F10, F11, F16, F17`)
 1. **Vue planning global** (semaine ou liste triée par date) : codes couleur par statut, alertes **`CANCELLED_EVALUATOR`** et **`RESCHEDULE_REQUESTED`** épinglées en haut.

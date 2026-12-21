@@ -115,9 +115,8 @@
    - Split-view : liste filtrable/triable/paginée (à gauche) + **visionneuse CV/lettre/diplôme inline** avec **extraits RAG surlignés** (à droite).
    - Bouton rapide `✨ Recherche sémantique / RAG` (ex. *« Expérience analyse de données secteur bancaire + Power BI »*) affichant **citations exactes** et tag d'avertissement (**ex. « Formation courte uniquement (2 jours) »**).
    - Actions : `Présélectionner`, `Écarter` (**motif obligatoire** via puces rapides + texte libre), `Demander avis Manager`.
-4. **Vue Synthèse & Signalement** (`F11`, `F12`) :
-   - Tableau de comparaison **notes officielles + statuts entretiens** (badge `Désistement signalé`) → bouton `Transmettre à la DRH`.
-   - Bouton `Signaler l'indisponibilité d'un évaluateur` (notifie immédiatement l'évaluateur interne sans donner de droits de reprogrammation).
+4. **Vue Synthèse** (`F11`, `F12`) :
+   - Tableau de comparaison **notes officielles + statuts entretiens** (badge `Désistement signalé` en lecture seule — la reprogrammation est exclusivement gérée par l'évaluateur interne ; erratum `CDC p. 8`) → bouton `Transmettre à la DRH`.
 
 ### 5.4 Espace Évaluateur interne (`UX-B` — `F02, F10, F11, F16, F17`)
 1. **Calendrier global des entretiens** : vue semaine/liste filtrable par offre/évaluateur/statut ; mise en évidence rouge des créneaux **`CANCELLED_EVALUATOR`** et ambre **`RESCHEDULE_REQUESTED`**.
