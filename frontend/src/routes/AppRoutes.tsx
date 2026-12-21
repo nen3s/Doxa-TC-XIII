@@ -3,6 +3,7 @@ import { AppShell } from "@/components/AppShell";
 import { EmptyState, Expired410View, Forbidden403View } from "@/components/StateViews";
 import { LoginPage, ProtectedRoute, ROLE_HOME, useAuth } from "@/auth";
 import { ManagerPage } from "@/features/manager";
+import { DrhPage } from "@/features/drh";
 
 function SpacePlaceholder({ title, description }: { title: string; description: string }) {
   return (
@@ -59,10 +60,7 @@ export function AppRoutes() {
         path="/drh/*"
         element={
           <ProtectedRoute allowedRoles={["DRH"]}>
-            <SpacePlaceholder
-              title="Espace DRH"
-              description="Examen des demandes, validation stratégie, décision finale et journal d'audit."
-            />
+            <DrhPage />
           </ProtectedRoute>
         }
       />
