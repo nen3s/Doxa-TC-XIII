@@ -205,6 +205,59 @@ async def cancel_provider_event(
     await _api_request("POST", f"/scheduled_events/{event_uuid}/cancellation", token, json_body={"reason": reason})
 
 
+async def create_invitee_booking(
+    db: AsyncSession,
+    integration: CalendarIntegration,
+    event_type_uri: str,
+    start_time: datetime,
+    candidate_name: str,
+    candidate_email: str,
+) -> dict:
+    """Create a Calendly invitee booking via POST /invitees (Scheduling API)."""
+    token = await get_valid_access_token(db, integration)
+    payload = {
+        "event_type": event_type_uri,
+        "start_time": start_time.astimezone(UTC).isoformat().replace("+00:00", "Z"),
+        "invitee": {
+            "name": candidate_name,
+            "email": candidate_email,
+        },
+    }
+    data = await _api_request("POST", "/invitees", token, json_body=payload)
+    return data.get("resource", data)
+
+
+async def ensure_user_webhook_subscription(
+    db: AsyncSession,
+    integration: CalendarIntegration,
+    callback_url: str,
+) -> dict | None:
+    """Create a user-scope webhook subscription for invitee.created and invitee.canceled if missing."""
+    if not callback_url.startswith("https://"):
+        return None
+    token = await get_valid_access_token(db, integration)
+    existing = await _api_request(
+        "GET",
+        "/webhook_subscriptions",
+        token,
+        params={"scope": "user", "user": integration.provider_user_uri},
+    )
+    for sub in existing.get("collection", []):
+        if sub.get("callback_url") == callback_url and sub.get("state") == "active":
+            return sub
+    body: dict = {
+        "url": callback_url,
+        "events": ["invitee.created", "invitee.canceled"],
+        "user": integration.provider_user_uri,
+        "scope": "user",
+    }
+    signing_key = get_settings().calendly_webhook_signing_key
+    if signing_key:
+        body["signing_key"] = signing_key
+    data = await _api_request("POST", "/webhook_subscriptions", token, json_body=body)
+    return data.get("resource", data)
+
+
 def verify_webhook_signature(raw_body: bytes, signature_header: str | None) -> bool:
     signing_key = get_settings().calendly_webhook_signing_key
     if not signing_key or not signature_header:
