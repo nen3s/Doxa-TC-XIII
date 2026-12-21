@@ -1,18 +1,11 @@
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
-import { AppShell } from "@/components/AppShell";
 import { EmptyState, Expired410View, Forbidden403View } from "@/components/StateViews";
 import { LoginPage, ProtectedRoute, ROLE_HOME, useAuth } from "@/auth";
 import { ManagerPage } from "@/features/manager";
 import { DrhPage } from "@/features/drh";
 import { RecruiterPage } from "@/features/recruiter";
-
-function SpacePlaceholder({ title, description }: { title: string; description: string }) {
-  return (
-    <AppShell title={title}>
-      <EmptyState title={title} description={description} />
-    </AppShell>
-  );
-}
+import { InternalEvaluatorPage } from "@/features/internal-eval";
+import { OperationalEvaluatorPage } from "@/features/op-eval";
 
 function CandidatePlaceholder() {
   const { token } = useParams();
@@ -77,10 +70,7 @@ export function AppRoutes() {
         path="/coordinator/*"
         element={
           <ProtectedRoute allowedRoles={["INTERNAL_EVALUATOR"]}>
-            <SpacePlaceholder
-              title="Espace Évaluateur interne"
-              description="Calendrier global, assignation par compétence et reprogrammation."
-            />
+            <InternalEvaluatorPage />
           </ProtectedRoute>
         }
       />
@@ -88,10 +78,7 @@ export function AppRoutes() {
         path="/evaluator/*"
         element={
           <ProtectedRoute allowedRoles={["OPERATIONAL_EVALUATOR"]}>
-            <SpacePlaceholder
-              title="Espace Évaluateur opérationnel"
-              description="Agenda des entretiens, grille figée et questions suggérées."
-            />
+            <OperationalEvaluatorPage />
           </ProtectedRoute>
         }
       />
