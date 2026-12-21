@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import Any, Literal
+from typing import Any, Literal, List
 
 from pydantic import BaseModel, Field
 
@@ -50,3 +50,32 @@ class ChatRequest(BaseModel):
     session_id: str | None = None
     offer_id: str | None = None
     message: str = Field(min_length=1, max_length=4000)
+
+
+# --- Modèles pour la synthèse des divergences (Agent 4 - F20) ---
+
+
+class ConsensusPoint(BaseModel):
+    """Point de consensus identifié par les évaluateurs."""
+    text: str
+    authors: List[str] = Field(default_factory=list)
+
+
+class DivergencePoint(BaseModel):
+    """Point de divergence entre les évaluateurs."""
+    text: str
+    parties: List[str] = Field(default_factory=list)
+
+
+class VerificationPoint(BaseModel):
+    """Point à vérifier avant décision."""
+    text: str
+    action_needed: str = ""
+
+
+class DivergenceSummary(BaseModel):
+    """Sortie JSON de synthèse des divergences."""
+    consensus_points: List[ConsensusPoint] = Field(default_factory=list)
+    divergence_points: List[DivergencePoint] = Field(default_factory=list)
+    verification_points: List[VerificationPoint] = Field(default_factory=list)
+    summary_text: str = ""
