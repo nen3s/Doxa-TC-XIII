@@ -420,7 +420,7 @@ async def vote_final_decision(
     await db.refresh(app)
 
     if app.final_outcome in (FinalOutcome.SELECTED, FinalOutcome.NOT_SELECTED):
-        magic_url = f"{get_settings().frontend_url}/candidate/magic/{create_magic_token(cand.id, app.id)}"
+        magic_url = f"{get_settings().frontend_url}/c/{create_magic_token(cand.id, app.id)}"
         send_candidate_email(
             cand.email,
             "Doxa — Final Recruitment Decision",

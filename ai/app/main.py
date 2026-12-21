@@ -3,6 +3,7 @@ import uuid
 import logging
 import httpx
 from fastapi import FastAPI, Depends, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from .agents import scheduling
 from .backend_client import BackendForbidden, BackendUnavailable
@@ -15,6 +16,12 @@ from .schemas import ChatRequest, AIResponse
 
 logger = logging.getLogger(__name__)
 app = FastAPI(title="Doxa AI-B")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_methods=["*"],
+    allow_headers=["Authorization", "Content-Type"],
+)
 app.include_router(ai_a_router)
 SESSIONS: dict[tuple[str, str], list[str]] = {}
 SESSION_SKILLS: dict[tuple[str, str], str] = {}

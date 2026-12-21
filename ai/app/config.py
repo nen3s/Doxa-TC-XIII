@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     )
 
     backend_url: str = "http://localhost:8000"
+    cors_origins: list[str] = ["http://localhost:5173"]
     jwt_secret: str = ""
     jwt_algorithm: str = "HS256"
     ai_timeout_seconds: int = 20

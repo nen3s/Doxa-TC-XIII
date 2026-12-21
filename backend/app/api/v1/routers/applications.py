@@ -295,7 +295,7 @@ async def preselect_application(
     await db.commit()
     await db.refresh(app)
 
-    magic_url = f"{get_settings().frontend_url}/candidate/magic/{create_magic_token(cand.id, app.id)}"
+    magic_url = f"{get_settings().frontend_url}/c/{create_magic_token(cand.id, app.id)}"
     send_candidate_email(
         cand.email,
         f"Doxa — Application {payload.decision}",

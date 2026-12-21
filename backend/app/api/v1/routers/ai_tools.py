@@ -260,7 +260,7 @@ async def scheduling_commit(
         )
         cand = await db.scalar(select(Candidate).where(Candidate.id == app.candidate_id))
         if cand:
-            magic_url = f"{get_settings().frontend_url}/candidate/magic/{create_magic_token(cand.id, app.id)}"
+            magic_url = f"{get_settings().frontend_url}/c/{create_magic_token(cand.id, app.id)}"
             send_candidate_email(
                 cand.email,
                 "Doxa — Choose Your Interview Slot",

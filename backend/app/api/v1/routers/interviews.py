@@ -195,7 +195,7 @@ async def create_interview(
     await db.refresh(iv)
 
     if cand:
-        magic_url = f"{get_settings().frontend_url}/candidate/magic/{create_magic_token(cand.id, app.id)}"
+        magic_url = f"{get_settings().frontend_url}/c/{create_magic_token(cand.id, app.id)}"
         send_candidate_email(
             cand.email,
             "Doxa — Choose Your Interview Slot",
@@ -284,7 +284,7 @@ async def reschedule_interview(
 
     cand = await db.scalar(select(Candidate).where(Candidate.id == app.candidate_id))
     if cand:
-        magic_url = f"{get_settings().frontend_url}/candidate/magic/{create_magic_token(cand.id, app.id)}"
+        magic_url = f"{get_settings().frontend_url}/c/{create_magic_token(cand.id, app.id)}"
         send_candidate_email(
             cand.email,
             "Doxa — Interview Rescheduled (Previous Slot Cancelled)",

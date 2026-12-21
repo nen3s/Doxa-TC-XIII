@@ -11,8 +11,8 @@ class Settings(BaseSettings):
     jwt_secret: str = Field(min_length=32)
     jwt_expire_minutes: int = 1440
     magic_link_secret: str = Field(min_length=32)
-    frontend_url: str = "http://localhost:3000"
-    cors_origins: list[str] = ["http://localhost:3000"]
+    frontend_url: str = "http://localhost:5173"
+    cors_origins: list[str] = ["http://localhost:5173"]
     divergence_threshold: float = 4.0
     strict_full_grid: bool = True
     retention_days: int = 365
