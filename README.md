@@ -29,25 +29,52 @@ doxa-tc13/
 
 ```bash
 cp .env.example .env
-docker compose up -d
+docker compose up -d --build
 ```
 
 Services locaux :
 - **PostgreSQL + `pgvector`** : `localhost:5432`
 - **Mailpit (UI emails live)** : `http://localhost:8025` (SMTP `localhost:1025`)
-- **Backend API (à lancer dans `backend/`)** : `http://localhost:8000/docs`
-- **AI Service (à lancer dans `ai/`)** : `http://localhost:8001/ai/health`
-- **Frontend (à lancer dans `frontend/`)** : `http://localhost:5173`
+- **Backend API** : `http://localhost:8000/docs`
+- **AI Service** : `http://localhost:8001/ai/health`
+- **Frontend** : `http://localhost:5173`
 
-## Tests du service IA
+Pour lancer uniquement l'infrastructure locale : `docker compose up -d postgres mailpit`,
+puis démarrer chaque service dans son dossier (`backend/`, `ai/`, `frontend/`).
+
+## Tests
 
 Depuis la racine du dépôt, dans PowerShell :
 
 ```powershell
+# IA : suites racine + ai + doxa-ai-b (nécessite ai\.venv)
 .\ai\run-tests.ps1
+
+# Backend : base de test pgvector + event loop Selector sous Windows
+cd backend
+$env:TEST_DATABASE_URL = "postgresql+psycopg://doxa:doxa_dev_password@localhost:5432/doxa_test"
+.\.venv\Scripts\python.exe -c "import asyncio, pytest, sys; asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy()); sys.exit(pytest.main(['-q']))"
+
+# Frontend
+cd ..\frontend
+npm ci
+npm run lint
+npm run build
+npm test
 ```
 
-Le script exécute les suites IA dans leurs contextes isolés pour éviter les collisions entre les packages Python nommés `app`.
+La CI GitHub Actions (`.github/workflows/ci.yml`) exécute ces mêmes suites
+sur Ubuntu avec PostgreSQL/pgvector et Node 22.
+
+## Déploiement Docker
+
+Le `docker-compose.yml` racine construit les trois services applicatifs :
+- `backend/Dockerfile` : migrations Alembic puis Uvicorn (`:8000`)
+- `ai/Dockerfile` : microservice FastAPI/LangGraph (`:8001`)
+- `frontend/Dockerfile` : build Vite servi par Nginx avec fallback SPA (`:5173`)
+
+Renseigner au minimum `JWT_SECRET` (identique Backend/AI), `MAGIC_LINK_SECRET`,
+`LLM_API_KEY`, `LLM_MODEL` dans `.env` avant un déploiement partagé.
 
 ## Règles métier figées (à ne pas casser)
 

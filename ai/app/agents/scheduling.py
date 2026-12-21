@@ -1,17 +1,30 @@
 """Agent 3 : propose (dry_run), puis exécute seulement après confirmation."""
+import time
 import uuid
 import logging
 import httpx
 from pydantic import BaseModel
 from .. import llm
 from ..backend import backend
+from ..config import settings
 from ..llm import LLMError
 from ..prompt_registry import load_prompt
 from ..schemas import ProposedAction
 from . import questions
+from .action_store import ActionStore
 
-PENDING: dict[str, dict] = {}  # en mémoire : 1 seul processus uvicorn
+_store = ActionStore(settings.hitl_state_path, settings.hitl_action_ttl_seconds)
+PENDING: dict[str, dict] = _store.load()
 logger = logging.getLogger(__name__)
+
+
+def _purge_expired() -> None:
+    now = time.time()
+    expired = [key for key, entry in PENDING.items() if float(entry.get("expires_at") or 0) <= now]
+    for key in expired:
+        PENDING.pop(key, None)
+    if expired:
+        _store.save(PENDING)
 
 
 class ActionInProgress(Exception):
@@ -58,25 +71,38 @@ async def propose(user, intent) -> tuple[str, ProposedAction | None]:
         summary=f"{len(slots)} créneau(x) proposé(s)",
         diff_rows=[{k: s.get(k) for k in ("label", "before", "after")} for s in slots],
         payload=payload)
-    PENDING[action.action_id] = {"owner": user.id, "action": action}
+    now = time.time()
+    PENDING[action.action_id] = {
+        "owner": user.id,
+        "status": "pending",
+        "created_at": now,
+        "expires_at": now + _store.ttl_seconds,
+        "action": action,
+    }
+    _store.save(PENDING)
     return "Voici la proposition. Rien n'est modifié tant que vous n'avez pas confirmé.", action
 
 def take(user, action_id: str) -> ProposedAction:
     """Retire l'action (anti double-clic) si elle appartient à l'utilisateur."""
+    _purge_expired()
     entry = PENDING.get(action_id)
     if not entry or entry["owner"] != user.id:
         raise KeyError(action_id)
     if entry.get("status", "pending") != "pending":
         raise ActionInProgress(action_id)
-    return PENDING.pop(action_id)["action"]
+    PENDING.pop(action_id, None)
+    _store.save(PENDING)
+    return entry["action"]
 
 async def confirm(user, action_id: str) -> str:
+    _purge_expired()
     entry = PENDING.get(action_id)
     if not entry or entry["owner"] != user.id:
         raise KeyError(action_id)
     if entry.get("status", "pending") != "pending":
         raise ActionInProgress(action_id)
     entry["status"] = "processing"
+    _store.save(PENDING)
     committed = False
     try:
         result = await backend.commit(user, action_id, entry["action"].payload)
@@ -84,7 +110,9 @@ async def confirm(user, action_id: str) -> str:
     finally:
         if not committed and PENDING.get(action_id) is entry:
             entry["status"] = "pending"
+            _store.save(PENDING)
     PENDING.pop(action_id, None)
+    _store.save(PENDING)
     action = entry["action"]
     msg = "Action exécutée."
     if action.type != "REPORT_UNAVAILABILITY":

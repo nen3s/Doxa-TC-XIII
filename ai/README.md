@@ -30,3 +30,17 @@ Les routes planification/questions utilisent le contrat `/api/v1/ai-tools/schedu
 RAG et ingestion utilisent `/api/v1/ai-tools/rag/search` et `/api/v1/ai-tools/chunks/upsert`.
 
 Tests (mock, sans réseau) : `.\ai\run-tests.ps1` ou `pytest` depuis `ai/`.
+
+## HITL et persistance
+
+Les propositions en attente de confirmation sont stockées dans
+`ai/.cache/hitl_actions.json` par défaut (`HITL_STATE_PATH` pour changer de
+chemin, `HITL_ACTION_TTL_SECONDS` pour le TTL, 3600 s par défaut). Le fichier
+est ignoré par Git et survit à un redémarrage du service ; les actions
+expirées ou déjà traitées sont écartées au rechargement. Le cache d'embeddings
+SQLite reste dans `ai/.cache/embeddings.sqlite3` (`EMBEDDING_CACHE_PATH`).
+
+## Docker
+
+`ai/Dockerfile` construit l'image du microservice (port `8001`) ; le
+`docker-compose.yml` racine lance PostgreSQL, Mailpit, Backend, AI et Frontend.

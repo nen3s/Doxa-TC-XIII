@@ -1,8 +1,8 @@
 # Backend
 
-FastAPI API foundation for the Doxa recruitment workflow. The API contract is
-available in Swagger at `/docs`; business endpoints are declared but not
-implemented yet.
+FastAPI API for the Doxa recruitment workflow: JWT/RBAC, magic links, versioned
+offers/grids, screening, deterministic scoring, scheduling and AI tooling.
+The API contract is documented in Swagger at `/docs` and in `docs/CONTRACT.md`.
 
 ## Requirements
 
@@ -59,5 +59,19 @@ against the configured database. Interactive API documentation is at
 `http://127.0.0.1:8000/docs`.
 
 To run the tests, configure `TEST_DATABASE_URL` with a disposable PostgreSQL
-database, then run `pytest` from this directory. The schema tests apply and
-roll back Alembic migrations.
+database (pgvector enabled), then run `pytest` from this directory. The schema
+tests apply and roll back Alembic migrations.
+
+On Windows, run pytest under the selector event loop to avoid psycopg async
+issues with the default Proactor loop:
+
+```powershell
+$env:TEST_DATABASE_URL = "postgresql+psycopg://doxa:doxa_dev_password@localhost:5432/doxa_test"
+.\.venv\Scripts\python.exe -c "import asyncio, pytest, sys; asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy()); sys.exit(pytest.main(['-q']))"
+```
+
+## Docker
+
+A production-style image is provided by `Dockerfile`. It runs migrations then
+starts Uvicorn on port `8000`. For a local stack including PostgreSQL and
+Mailpit, use `docker compose -f backend/docker-compose.yml up --build`.

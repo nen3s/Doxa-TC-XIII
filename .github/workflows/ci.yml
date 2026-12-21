@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [main, ia-b]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: doxa_test
+          POSTGRES_USER: doxa
+          POSTGRES_PASSWORD: doxa_dev_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U doxa -d doxa_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run backend tests
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://doxa:doxa_dev_password@localhost:5432/doxa_test
+          JWT_SECRET: ci-only-jwt-secret-0123456789abcdef0123456789
+          MAGIC_LINK_SECRET: ci-only-magic-secret-0123456789abcdef012345
+          SMTP_HOST: localhost
+        run: pytest -q
+
+  ai:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r ai/requirements.txt
+      - name: Root AI tests
+        env:
+          MOCK_BACKEND: "true"
+        run: python -m pytest -q tests
+      - name: AI service tests
+        working-directory: ai
+        env:
+          MOCK_BACKEND: "true"
+        run: python -m pytest -q tests
+      - name: Legacy AI tests
+        working-directory: ai/doxa-ai-b
+        env:
+          MOCK_BACKEND: "true"
+        run: python -m pytest -q tests
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Build
+        run: npm run build
+      - name: Test
+        run: npm test

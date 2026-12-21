@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     embedding_model: str = ""
     embedding_dim: int = 1536
     embedding_cache_path: Path = ROOT / "ai" / ".cache" / "embeddings.sqlite3"
+    hitl_state_path: Path = ROOT / "ai" / ".cache" / "hitl_actions.json"
+    hitl_action_ttl_seconds: int = 3600
 
 
 settings = Settings()

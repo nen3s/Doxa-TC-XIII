@@ -28,6 +28,7 @@ from app.models.tables import (
     Application,
     Candidate,
     Document,
+    DocumentChunk,
     Evaluation,
     EvaluationCriterion,
     Interview,
@@ -245,6 +246,198 @@ async def test_calendly_webhook_signature_and_idempotency(async_client):
     )
     assert ok2.status_code == 200
     assert ok2.json()["status"] == "IGNORED"
+
+
+@pytest.mark.asyncio
+async def test_internal_evaluator_can_store_questions_for_scheduled_interview(async_client):
+    client, sf = async_client
+    async with sf() as db:
+        mgr = await _seed_user(db, Role.MANAGER)
+        rec = await _seed_user(db, Role.RECRUITER)
+        ie = await _seed_user(db, Role.INTERNAL_EVALUATOR)
+        other_ie = await _seed_user(db, Role.INTERNAL_EVALUATOR)
+        op_eval = await _seed_user(db, Role.OPERATIONAL_EVALUATOR, skills=["Python"])
+        req = RecruitmentRequest(
+            requester_id=mgr.id, department="IT", title="Backend Dev", reason=RequestReason.CREATION,
+            locations=["Alger"], headcount=1, missions="Build APIs", must_have_skills=["Python"],
+        )
+        db.add(req)
+        await db.flush()
+        offer = JobOffer(request_id=req.id, recruiter_id=rec.id, status=OfferStatus.OPEN)
+        db.add(offer)
+        await db.flush()
+        ver = JobOfferVersion(
+            offer_id=offer.id, version_number="v1.0", title="Backend Dev", description="d",
+            locations=["Alger"], qualifications="Python", conditions="CDI", is_frozen=True, created_by=rec.id,
+        )
+        db.add(ver)
+        await db.flush()
+        offer.current_version_id = ver.id
+        cand = Candidate(email=f"c-{uuid4().hex[:6]}@x.dz", full_name="Cand Questions")
+        db.add(cand)
+        await db.flush()
+        application = Application(offer_id=offer.id, candidate_id=cand.id, status=ApplicationStatus.PRESELECTED)
+        db.add(application)
+        await db.flush()
+        iv = Interview(
+            application_id=application.id, offer_version_id=ver.id, interview_type=InterviewType.TECHNICAL,
+            status=InterviewStatus.PROPOSED, location_or_link="Meet", candidate_instructions="Join",
+            scheduled_by=ie.id,
+        )
+        db.add(iv)
+        await db.flush()
+        ev = Evaluation(interview_id=iv.id, evaluator_id=op_eval.id, offer_version_id=ver.id)
+        db.add(ev)
+        await db.commit()
+        iv_id, ev_id = iv.id, ev.id
+
+    questions = [{"skill": "Python", "question": "Explain asyncio.", "rationale": "Concurrency"}]
+    resp = await client.post(
+        f"/api/v1/ai-tools/interviews/{iv_id}/suggested-questions",
+        headers=_auth(ie),
+        json={"questions": questions},
+    )
+    assert resp.status_code == 200
+    async with sf() as db:
+        ev = await db.get(Evaluation, ev_id)
+        assert ev.ai_suggested_questions == questions
+
+    forbidden = await client.post(
+        f"/api/v1/ai-tools/interviews/{iv_id}/suggested-questions",
+        headers=_auth(other_ie),
+        json={"questions": questions},
+    )
+    assert forbidden.status_code == 403
+
+
+async def _seed_rag_offer(
+    session: AsyncSession,
+    manager: User,
+    recruiter: User,
+    content: str,
+    *,
+    closed: bool = False,
+    purged: bool = False,
+):
+    suffix = uuid4().hex[:8]
+    req = RecruitmentRequest(
+        requester_id=manager.id, department="IT", title=f"RAG {suffix}", reason=RequestReason.CREATION,
+        locations=["Alger"], headcount=1, missions="Search", must_have_skills=["SQL"],
+    )
+    session.add(req)
+    await session.flush()
+    offer = JobOffer(
+        request_id=req.id,
+        recruiter_id=recruiter.id,
+        status=OfferStatus.CLOSED if closed else OfferStatus.OPEN,
+    )
+    session.add(offer)
+    await session.flush()
+    ver = JobOfferVersion(
+        offer_id=offer.id, version_number="v1.0", title=f"RAG {suffix}", description="d",
+        locations=["Alger"], qualifications="SQL", conditions="CDI", is_frozen=True, created_by=recruiter.id,
+    )
+    session.add(ver)
+    await session.flush()
+    offer.current_version_id = ver.id
+    cand = Candidate(email=f"rag-{suffix}@x.dz", full_name=f"Cand {suffix}")
+    session.add(cand)
+    await session.flush()
+    application = Application(
+        offer_id=offer.id,
+        candidate_id=cand.id,
+        status=ApplicationStatus.PRESELECTED,
+        is_purged=purged,
+    )
+    session.add(application)
+    await session.flush()
+    doc = Document(
+        application_id=application.id,
+        doc_type=DocumentType.CV,
+        filename=None if purged else f"cv-{suffix}.txt",
+        storage_path=None if purged else f"/tmp/cv-{suffix}.txt",
+        mime_type=None if purged else "text/plain",
+        extracted_text=None if purged else content,
+        is_purged=purged,
+    )
+    session.add(doc)
+    await session.flush()
+    dim = get_settings().embedding_dim
+    session.add(DocumentChunk(
+        document_id=doc.id,
+        section="EXPERIENCE",
+        page=1,
+        content=content,
+        embedding=[1.0] + [0.0] * (dim - 1),
+    ))
+    await session.flush()
+    return offer, application
+
+
+@pytest.mark.asyncio
+async def test_rag_search_enforces_scope_retention_and_offer_status(async_client):
+    client, sf = async_client
+    async with sf() as db:
+        mgr = await _seed_user(db, Role.MANAGER)
+        rec = await _seed_user(db, Role.RECRUITER)
+        op_eval = await _seed_user(db, Role.OPERATIONAL_EVALUATOR, skills=["SQL"])
+        offer_a, app_a = await _seed_rag_offer(db, mgr, rec, "Experience bancaire SQL Power BI")
+        offer_b, app_b = await _seed_rag_offer(db, mgr, rec, "Experience retail Python")
+        offer_c, app_c = await _seed_rag_offer(db, mgr, rec, "Experience purgee", purged=True)
+        version_a = await db.get(JobOfferVersion, offer_a.current_version_id)
+        interview = Interview(
+            application_id=app_a.id,
+            offer_version_id=version_a.id,
+            interview_type=InterviewType.TECHNICAL,
+            location_or_link="Meet",
+            candidate_instructions="Join",
+            scheduled_by=mgr.id,
+        )
+        db.add(interview)
+        await db.flush()
+        db.add(Evaluation(interview_id=interview.id, evaluator_id=op_eval.id, offer_version_id=version_a.id))
+        await db.commit()
+        vector = [1.0] + [0.0] * (get_settings().embedding_dim - 1)
+        offer_a_id, offer_b_id = str(offer_a.id), str(offer_b.id)
+        app_a_id, app_b_id, app_c_id = str(app_a.id), str(app_b.id), str(app_c.id)
+
+    cross = await client.post(
+        "/api/v1/ai-tools/rag/search",
+        headers=_auth(op_eval),
+        json={"query_embedding": vector, "offer_id": offer_b_id, "top_k": 8},
+    )
+    assert cross.status_code == 200
+    assert cross.json() == []
+
+    scoped = await client.post(
+        "/api/v1/ai-tools/rag/search",
+        headers=_auth(op_eval),
+        json={"query_embedding": vector, "top_k": 8},
+    )
+    assert scoped.status_code == 200
+    assert {hit["application_id"] for hit in scoped.json()} == {app_a_id}
+
+    recruiter_view = await client.post(
+        "/api/v1/ai-tools/rag/search",
+        headers=_auth(rec),
+        json={"query_embedding": vector, "top_k": 8},
+    )
+    assert recruiter_view.status_code == 200
+    assert {hit["application_id"] for hit in recruiter_view.json()} == {app_a_id, app_b_id}
+    assert app_c_id not in {hit["application_id"] for hit in recruiter_view.json()}
+
+    async with sf() as db:
+        offer = await db.get(JobOffer, offer_a.id)
+        offer.status = OfferStatus.CLOSED
+        await db.commit()
+
+    closed = await client.post(
+        "/api/v1/ai-tools/rag/search",
+        headers=_auth(rec),
+        json={"query_embedding": vector, "offer_id": offer_a_id, "top_k": 8},
+    )
+    assert closed.status_code == 200
+    assert closed.json() == []
 
 
 def test_pkce_pair_generation():

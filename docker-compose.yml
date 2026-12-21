@@ -25,5 +25,69 @@ services:
       - "1025:1025" # SMTP
       - "8025:8025" # Web UI (http://localhost:8025)
 
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-doxa}:${POSTGRES_PASSWORD:-doxa_dev_password}@postgres:5432/${POSTGRES_DB:-doxa}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-change-me-0123456789}
+      MAGIC_LINK_SECRET: ${MAGIC_LINK_SECRET:-dev-only-magic-secret-change-me-012345}
+      FRONTEND_URL: http://localhost:5173
+      CORS_ORIGINS: '["http://localhost:5173"]'
+      STORAGE_DIR: /data/documents
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+    ports:
+      - "8000:8000"
+    volumes:
+      - documents:/data/documents
+
+  ai:
+    build: ./ai
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_started
+    environment:
+      BACKEND_URL: http://backend:8000
+      JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-change-me-0123456789}
+      CORS_ORIGINS: '["http://localhost:5173"]'
+      MOCK_BACKEND: "false"
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://ai-gateway.etic-club.com/v1}
+      LLM_MODEL: ${LLM_MODEL:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-local-hash}
+      EMBEDDING_DIM: ${EMBEDDING_DIM:-1536}
+      AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-20}
+      HITL_ACTION_TTL_SECONDS: ${HITL_ACTION_TTL_SECONDS:-3600}
+      HITL_STATE_PATH: /data/hitl_actions.json
+      EMBEDDING_CACHE_PATH: /data/embeddings.sqlite3
+    ports:
+      - "8001:8001"
+    volumes:
+      - ai_state:/data
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://localhost:8000/api/v1
+        VITE_AI_URL: http://localhost:8001
+        VITE_DEMO_MODE: ${VITE_DEMO_MODE:-true}
+        VITE_USE_MOCKS: ${VITE_USE_MOCKS:-false}
+    restart: unless-stopped
+    depends_on:
+      - backend
+      - ai
+    ports:
+      - "5173:80"
+
 volumes:
   postgres_data:
+  documents:
+  ai_state:
