@@ -1,0 +1,32 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: doxa
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-doxa}
+      POSTGRES_DB: doxa
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U doxa -d doxa"]
+      interval: 3s
+      retries: 20
+  mailpit:
+    image: axllent/mailpit:v1.20.0
+    ports: ["127.0.0.1:8025:8025", "127.0.0.1:1025:1025"]
+  api:
+    build: .
+    depends_on:
+      db: {condition: service_healthy}
+      mailpit: {condition: service_started}
+    environment:
+      DATABASE_URL: postgresql+psycopg://doxa:${POSTGRES_PASSWORD:-doxa}@db:5432/doxa
+      # DEV-ONLY defaults. Set real secrets in .env for any shared deployment.
+      JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-change-me-0123456789}
+      MAGIC_LINK_SECRET: ${MAGIC_LINK_SECRET:-dev-only-magic-secret-change-me-012345}
+      SMTP_HOST: mailpit
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: [documents:/data/documents]
+volumes:
+  pgdata:
+  documents:

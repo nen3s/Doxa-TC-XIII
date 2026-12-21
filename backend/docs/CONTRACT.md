@@ -1,0 +1,43 @@
+# API contract (Phase 0)
+
+Source of truth: `openapi.json` (endpoints and schemas), `app/core/enums.py`, `app/core/errors.py`.
+Base path `/api/v1`. Errors: `{"detail": "...", "code": "..."}`. Timestamps need a timezone.
+Lists with `page` and `size` return `{items, total, page, size}`.
+
+## Error codes
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `BAD_REQUEST` | 400 | Bad request |
+| `UNAUTHENTICATED` | 401 | Authentication required |
+| `INVALID_CREDENTIALS` | 401 | Invalid email or password |
+| `INVALID_MAGIC_LINK` | 401 | Invalid or revoked link |
+| `FORBIDDEN` | 403 | Access denied |
+| `OFFER_CLOSED_ACCESS_REVOKED` | 403 | Offer is closed; access revoked |
+| `NOT_FOUND` | 404 | Resource not found |
+| `CONFLICT` | 409 | Conflict |
+| `INVALID_STATE_TRANSITION` | 409 | Transition not allowed from current status |
+| `VERSION_FROZEN` | 409 | Version is frozen |
+| `OFFER_CLOSED` | 409 | Offer is closed |
+| `GRID_NOT_FROZEN` | 409 | A frozen evaluation grid is required |
+| `GRID_LOCKED` | 409 | Grid can no longer be changed |
+| `SLOT_UNAVAILABLE` | 409 | Slot is no longer available |
+| `DUPLICATE_RESOURCE` | 409 | Resource already exists |
+| `CONFIRMATION_TOKEN_INVALID` | 409 | Invalid, expired or used confirmation token |
+| `RESOURCE_PURGED` | 410 | Data was purged under the retention policy |
+| `VALIDATION_ERROR` | 422 | Validation error |
+| `GRID_WEIGHTS_INVALID` | 422 | Criteria weights must sum to 100 |
+| `SCORE_OUT_OF_RANGE` | 422 | Score out of range |
+| `INCOMPLETE_GRID` | 422 | All grid criteria must be scored |
+| `INTERNAL_ERROR` | 500 | Internal server error |
+| `NOT_IMPLEMENTED` | 501 | Not implemented yet |
+
+## Changes from the PRD (tell the frontend and AI teams)
+
+- Six new endpoints: `final-decision/record`, candidate document download, `interviews/{id}/decline`,
+  `evaluators/availability`, `grid/reject`, `request-manager-opinion`.
+- New enum `ManagerStance`; `manager-opinion` requires `stance`.
+- `POST /offers/{id}/versions` takes `carry_over_grid` (default true).
+- `scheduling/propose` returns `confirmation_token`; `scheduling/commit` requires it.
+- Candidates see only `RECEIVED`, `IN_PROGRESS`, `NOT_RETAINED`, `SELECTED`.
+- All identifiers are UUIDs, except `slot_id`, which is a string.
