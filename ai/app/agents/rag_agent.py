@@ -14,11 +14,15 @@ Responsabilités :
 
 from __future__ import annotations
 
-from typing import Optional
+import asyncio
 
+from pydantic import BaseModel, Field
+
+from .. import llm
 from .evidence import build_citations
-from ..backend_client import BackendClient, BackendForbidden, BackendUnavailable
-from ..llm import chat_json, embed, LLMError
+from ..backend_client import BackendClient, BackendUnavailable
+from ..llm import embed, LLMError
+from ..prompt_registry import load_prompt
 from ..schemas import AIResponse
 
 
@@ -27,35 +31,24 @@ from ..schemas import AIResponse
 # Terme par défaut utilisé pour les extraits quand on cherche un mot-clé
 DEFAULT_TERM = "recherche"
 
+class QueryRewrite(BaseModel):
+    query: str = Field(min_length=1)
 
-def _normalize_query(question: str) -> str:
+async def _normalize_query(question: str) -> str:
     """Reformule la question en termes de recherche pour l'embedding.
 
     Garde les technologies et le secteur, mais oriente vers une recherche
     vectorielle plutôt qu'une recherche par mots-clés simples.
     Si le LLM échoue, on retourne la question brute.
     """
-    system = """Tu es un assistant de recherche sémantique. Reformule la question de l'utilisateur
-    en une requête de recherche adaptée aux embeddings vectoriels. Garde les technologies,
-    le secteur d'activité et les concepts clés. Retire les mots de remplissage.
-    Retourne UNIQUEMENT la requête reformulée, sans aucune explication, sans guillemets."""
-    user = f"Question originale : {question}\n\nRequête de recherche optimisée :"
-
     try:
-        result = chat_json(system, user)
-        # Le LLM peut répondre sous différents formats ; extraire le texte
-        if isinstance(result, dict):
-            # Essayer de récupérer la valeur du premier champ de valeur
-            for v in result.values():
-                if isinstance(v, str) and v.strip():
-                    return v.strip()
-            # Sinon retourner la valeur par défaut
-            return question
-        elif isinstance(result, str):
-            return result.strip()
-        return question
+        result = await llm.structured(
+            load_prompt("rag_query_rewrite"),
+            f"<question>\n{question}\n</question>",
+            QueryRewrite,
+        )
+        return result.query.strip() or question
     except LLMError:
-        # En cas d'échec LLM, on utilise la question brute
         return question
 
 
@@ -65,32 +58,22 @@ async def answer_rag(
     token: str | None = None,
     session_id: str = "default",
 ) -> AIResponse:
-    """Réponse RAG (Recherche Adressée par Garbage) pour un candidat/offre.
+    """Return cited RAG evidence for the user's authorized scope.
 
     Étapes :
     1. Normaliser la requête avec le LLM.
     2. Embedding de la requête (input_type="query").
     3. Appel BackendClient.rag_search.
-    4. Gestion des cas vides/erreurs.
+    4. Gestion des résultats vides.
     5. Construction des citations et message de réponse.
     """
-    from ..config import settings
-
     # ---- Étape 1 : Normalisation ----
-    normalized = _normalize_query(question)
+    normalized = await _normalize_query(question)
 
     # ---- Étape 2 : Embedding de la requête ----
-    try:
-        # La fonction embed() de llm.py gère les retries et la vérification de dimension
-        # Avec input_type="query" pour une requête de recherche
-        query_embedding = embed([normalized], input_type="query")[0]
-    except LLMError:
-        return AIResponse(
-            session_id=session_id,
-            message="La recherche sémantique est momentanément indisponible.",
-            citations=[],
-            proposed_action=None,
-        )
+    query_embedding = (
+        await asyncio.to_thread(embed, [normalized], input_type="query")
+    )[0]
 
     # ---- Étape 3 : Recherche RAG via Backend ----
     if not token:
@@ -103,27 +86,13 @@ async def answer_rag(
             offer_id=offer_id,
             top_k=8,
         )
-    except BackendForbidden:
-        # 401/403 propagée depuis le Backend
-        return AIResponse(
-            session_id=session_id,
-            message="Accès refusé pour ce périmètre.",
-            citations=[],
-            proposed_action=None,
-        )
-    except BackendUnavailable:
-        # Timeout ou 5xx du Backend -> message de repli
-        return AIResponse(
-            session_id=session_id,
-            message="Service temporairement indisponible. Veuillez réessayer plus tard.",
-            citations=[],
-            proposed_action=None,
-        )
     finally:
         await client.close()
 
-    # Parser les hits depuis la réponse du Backend (utilisation directe de .json())
-    hits = BackendClient.parse_hits(rag_response.json())
+    try:
+        hits = BackendClient.parse_hits(rag_response.json())
+    except ValueError as exc:
+        raise BackendUnavailable("Réponse RAG du Backend non JSON") from exc
 
     # Vérifier s'il y a des résultats
     if not hits:

@@ -107,21 +107,44 @@ class BackendClient:
     # ── Utilitaires de parsing ────────────────────────────────────────────
 
     @staticmethod
-    def parse_hits(response_data: Dict[str, Any]) -> List[Dict[str, str]]:
+    def parse_hits(response_data: Dict[str, Any]) -> List[Dict[str, Any]]:
         """Parser la réponse /rag/search en liste de dicts {document_id, application_id, filename, section, text}.
 
         TODO : adapter selon le format JSON réel renvoyé par le Backend.
         """
-        hits = response_data.get("hits", response_data.get("results", []))
-        parsed: List[Dict[str, str]] = []
+        if not isinstance(response_data, dict):
+            raise BackendUnavailable("Réponse RAG invalide : objet JSON attendu")
+        if "hits" in response_data:
+            hits = response_data["hits"]
+        elif "results" in response_data:
+            hits = response_data["results"]
+        else:
+            raise BackendUnavailable("Réponse RAG invalide : champ hits absent")
+        if not isinstance(hits, list):
+            raise BackendUnavailable("Réponse RAG invalide : liste de résultats attendue")
+        parsed: List[Dict[str, Any]] = []
         for hit in hits:
+            if not isinstance(hit, dict):
+                raise BackendUnavailable("Réponse RAG invalide : résultat non structuré")
+            for field in ("document_id", "filename", "section", "text"):
+                if not isinstance(hit.get(field), str) or not hit[field].strip():
+                    raise BackendUnavailable(
+                        f"Réponse RAG invalide : champ {field} absent ou vide"
+                    )
+            application_id = hit.get("application_id")
+            if application_id is not None and not isinstance(application_id, str):
+                raise BackendUnavailable("Réponse RAG invalide : application_id doit être du texte")
+            page = hit.get("page")
+            if page is not None and (not isinstance(page, int) or isinstance(page, bool)):
+                raise BackendUnavailable("Réponse RAG invalide : page doit être un entier ou null")
             parsed.append(
                 {
-                    "document_id": hit.get("document_id", ""),
-                    "application_id": hit.get("application_id", ""),
-                    "filename": hit.get("filename", ""),
-                    "section": hit.get("section", ""),
-                    "text": hit.get("text", ""),
+                    "document_id": hit["document_id"],
+                    "application_id": application_id,
+                    "filename": hit["filename"],
+                    "section": hit["section"],
+                    "page": page,
+                    "text": hit["text"],
                 }
             )
         return parsed

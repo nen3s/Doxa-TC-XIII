@@ -1,14 +1,18 @@
-import uuid
 import re
+import uuid
+import logging
 import httpx
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse
 from .agents import scheduling
+from .config import settings
 from .graph import graph
 from .guard import current_user, User
 from .llm import LLMError
 from .routes_ai_a import router as ai_a_router
 from .schemas import ChatRequest, AIResponse
 
+logger = logging.getLogger(__name__)
 app = FastAPI(title="Doxa AI-B")
 app.include_router(ai_a_router)
 SESSIONS: dict[tuple[str, str], list[str]] = {}
@@ -24,9 +28,28 @@ SKILL_OFF = re.compile(
     re.IGNORECASE,
 )
 
+
+@app.exception_handler(LLMError)
+async def llm_error_handler(request: Request, exc: LLMError) -> JSONResponse:
+    logger.error("LLM request failed: %s", exc)
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "Service LLM temporairement indisponible"},
+    )
+
+
 @app.get("/ai/health")
 def health():
-    return {"status": "ok"}
+    llm_configured = bool(settings.llm_api_key and settings.llm_model)
+    embeddings_configured = bool(settings.llm_api_key and settings.embedding_model)
+    return {
+        "status": "ok",
+        "ready": llm_configured and embeddings_configured,
+        "llm_configured": llm_configured,
+        "embeddings_configured": embeddings_configured,
+        "scheduling_backend_mode": "mock" if settings.mock_backend else "http",
+        "rag_backend_mode": "http",
+    }
 
 @app.post("/ai/chat", response_model=AIResponse)
 async def chat(req: ChatRequest, user: User = Depends(current_user)):
@@ -63,12 +86,12 @@ async def chat(req: ChatRequest, user: User = Depends(current_user)):
                 "skill": SESSION_SKILLS.get(session_key),
             }
         )
-    except LLMError as e:
-        print("LLM:", e)
-        return AIResponse(session_id=sid, message="Le service IA est momentanément indisponible. Réessayez.")
-    except (httpx.HTTPError, ValueError) as e:
-        print("Backend:", e)
-        return AIResponse(session_id=sid, message="Impossible de récupérer les données nécessaires.")
+    except httpx.HTTPError as exc:
+        logger.exception("Backend request failed")
+        raise HTTPException(
+            status_code=502,
+            detail="Le Backend est temporairement indisponible",
+        ) from exc
     if out.get("action"):
         history.clear()
     return AIResponse(session_id=sid, message=out["message"], proposed_action=out.get("action"))
@@ -77,6 +100,8 @@ async def chat(req: ChatRequest, user: User = Depends(current_user)):
 async def confirm(action_id: str, user: User = Depends(current_user)):
     try:
         return {"message": await scheduling.confirm(user, action_id)}
+    except scheduling.ActionInProgress:
+        raise HTTPException(409, "Cette action est déjà en cours de confirmation")
     except KeyError:
         raise HTTPException(404, "Action inconnue ou déjà traitée")
     except httpx.HTTPError:
@@ -86,6 +111,8 @@ async def confirm(action_id: str, user: User = Depends(current_user)):
 def cancel(action_id: str, user: User = Depends(current_user)):
     try:
         scheduling.take(user, action_id)
+    except scheduling.ActionInProgress:
+        raise HTTPException(409, "Cette action est déjà en cours de confirmation")
     except KeyError:
         raise HTTPException(404, "Action inconnue ou déjà traitée")
     return {"message": "Proposition annulée. Aucune modification."}

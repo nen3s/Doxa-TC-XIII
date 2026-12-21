@@ -13,9 +13,10 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from ..llm import chat_json, LLMError
+from ..prompt_registry import load_prompt
 
 
 # --- Modèles Pydantic ---
@@ -26,8 +27,9 @@ class SuggestedCriteria(BaseModel):
     name: str
     weight: int
 
-    @validator("weight")
-    def weight_must_be_positive(cls, v):
+    @field_validator("weight")
+    @classmethod
+    def weight_must_be_positive(cls, v: int) -> int:
         if v < 0:
             raise ValueError("Le poids doit être positif")
         return v
@@ -72,27 +74,33 @@ def normalize_criteria_weights(criteria: List[Dict[str, Any]]) -> List[Suggested
         else:
             crit_list.append({"name": str(c), "weight": 0})
 
+    if any(not isinstance(c["weight"], int) or c["weight"] < 0 for c in crit_list):
+        raise ValueError("Les poids doivent être des entiers non négatifs")
     total_weight = sum(c["weight"] for c in crit_list)
 
     if total_weight == 0:
-        # Répartition équitable si aucun poids n'est fourni
+        # Répartir le reste pour garantir une somme de 100.
         n = len(crit_list)
-        return [SuggestedCriteria(name=c["name"], weight=100 // n if n > 0 else 0) for c in crit_list]
+        base, remainder = divmod(100, n)
+        return [
+            SuggestedCriteria(name=c["name"], weight=base + (i < remainder))
+            for i, c in enumerate(crit_list)
+        ]
 
-    # Normalisation : chaque poids est mis à l'échelle pour que la somme fasse 100
-    result = []
-    for c in crit_list:
-        normalized_weight = round(c["weight"] * 100 / total_weight)
-        # Ajustement pour que la somme fasse exactement 100
-        result.append(SuggestedCriteria(name=c["name"], weight=normalized_weight))
-
-    # Ajustement final : la différence entre la somme actuelle et 100 est reportée sur le dernier critère
-    current_sum = sum(c.weight for c in result)
-    diff = 100 - current_sum
-    if result:
-        result[-1].weight += diff
-
-    return result
+    scaled = [c["weight"] * 100 / total_weight for c in crit_list]
+    weights = [int(value) for value in scaled]
+    remainder = 100 - sum(weights)
+    order = sorted(
+        range(len(crit_list)),
+        key=lambda index: (scaled[index] - weights[index], -index),
+        reverse=True,
+    )
+    for index in order[:remainder]:
+        weights[index] += 1
+    return [
+        SuggestedCriteria(name=c["name"], weight=weights[index])
+        for index, c in enumerate(crit_list)
+    ]
 
 
 # --- Appel LLM unique ---
@@ -104,21 +112,7 @@ def draft_request(text: str) -> DraftRequestOut:
     N'effectue qu'un seul appel au LLM via chat_json, puis valide la sortie
     avec Pydantic. Les poids de suggested_criteria sont normalisés par code.
     """
-    system = """Tu es un assistant de recrutement. À partir du texte libre du gestionnaire,
-    structure une demande de recrutement en identifiant :
-    - missions: les grandes missions du poste
-    - must_have_skills: compétences obligatoires (requises impérativement)
-    - learnable_skills: compétences acquises sur le terrain (apprentissables)
-    - suggested_criteria: critères de notation avec des poids (somme = 100)
-
-    Retourne UNIQUEMENT un objet JSON valide avec ces champs, sans aucun texte ajouté.
-    Le format JSON attendu :
-    {
-        "missions": ["..."],
-        "must_have_skills": ["..."],
-        "learnable_skills": ["..."],
-        "suggested_criteria": [{"name": "...", "weight": N}]
-    }"""
+    system = load_prompt("need_request")
 
     user = f"Texte du gestionnaire : {text}\n\nStructure JSON :"
 
@@ -137,15 +131,16 @@ def draft_request(text: str) -> DraftRequestOut:
     suggested_criteria_raw = result.get("suggested_criteria", []) or []
 
     # Normalisation des poids (code, pas LLM)
-    suggested_criteria = normalize_criteria_weights(suggested_criteria_raw)
-
-    # Création du modèle Pydantic (validation automatiquedu format)
-    return DraftRequestOut(
-        missions=missions,
-        must_have_skills=must_have_skills,
-        learnable_skills=learnable_skills,
-        suggested_criteria=suggested_criteria,
-    )
+    try:
+        suggested_criteria = normalize_criteria_weights(suggested_criteria_raw)
+        return DraftRequestOut(
+            missions=missions,
+            must_have_skills=must_have_skills,
+            learnable_skills=learnable_skills,
+            suggested_criteria=suggested_criteria,
+        )
+    except (ValidationError, TypeError, ValueError) as exc:
+        raise LLMError(f"La structuration du besoin est invalide : {exc}") from exc
 
 
 def draft_offer(validated_need: DraftRequestOut, title: str = "", location: str = "",
@@ -164,3 +159,17 @@ def draft_offer(validated_need: DraftRequestOut, title: str = "", location: str 
         qualifications=validated_need.must_have_skills,  # On peut utiliser must_have_skills comme qualifications
         conditions=conditions,
     )
+
+
+def draft_offer_from_text(text: str) -> DraftOfferOut:
+    """Create a validated offer draft from the supplied recruitment need in one LLM call."""
+    result = chat_json(
+        load_prompt("need_offer"),
+        f"Besoin validé fourni :\n<need>\n{text}\n</need>\n\nBrouillon JSON :",
+    )
+    if not isinstance(result, dict):
+        raise LLMError("La réponse du LLM n'est pas un objet JSON valide")
+    try:
+        return DraftOfferOut.model_validate(result)
+    except ValidationError as exc:
+        raise LLMError(f"Le brouillon de fiche d'offre est invalide : {exc}") from exc

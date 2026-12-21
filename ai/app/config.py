@@ -20,15 +20,14 @@ class Settings(BaseSettings):
     jwt_secret: str = ""
     jwt_algorithm: str = "HS256"
     ai_timeout_seconds: int = 20
-    mock_backend: bool = True
+    mock_backend: bool = False
 
-    llm_provider: str = "openai"
     llm_api_key: str = ""
+    llm_base_url: str = "https://ai-gateway.etic-club.com/v1"
     llm_model: str = ""
     embedding_model: str = ""
     embedding_dim: int = 1536
     embedding_cache_path: Path = ROOT / "ai" / ".cache" / "embeddings.sqlite3"
-    llm_base_url: str = "https://ai-gateway.etic-club.com/v1"
 
 
 settings = Settings()

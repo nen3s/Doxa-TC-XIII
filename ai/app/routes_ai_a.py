@@ -5,9 +5,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from .agents.divergence_agent import divergence_summary
-from .agents.need_agent import draft_offer, draft_request
+from .agents.need_agent import draft_offer_from_text, draft_request
 from .agents.rag_agent import answer_rag
+from .backend_client import BackendForbidden, BackendUnavailable
 from .guard import User, current_user
+from .llm import LLMError
 from .schemas import AIResponse
 
 router = APIRouter(prefix="/ai", tags=["IA-A"])
@@ -63,8 +65,7 @@ def api_draft_offer(
     payload: DraftRequest,
     user: User = Depends(require_roles("RECRUITER")),
 ):
-    need = draft_request(payload.text)
-    offer = draft_offer(need)
+    offer = draft_offer_from_text(payload.text)
     return AIResponse(
         session_id="sess-draft-offer",
         message=offer.model_dump_json(indent=2),
@@ -82,12 +83,19 @@ async def api_rag_search(
         require_roles("DRH", "RECRUITER", "OPERATIONAL_EVALUATOR")
     ),
 ):
-    return await answer_rag(
-        payload.question,
-        offer_id=payload.offer_id,
-        token=user.token,
-        session_id=payload.session_id,
-    )
+    try:
+        return await answer_rag(
+            payload.question,
+            offer_id=payload.offer_id,
+            token=user.token,
+            session_id=payload.session_id,
+        )
+    except BackendForbidden as exc:
+        raise HTTPException(status_code=403, detail="Accès refusé pour ce périmètre") from exc
+    except BackendUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Backend temporairement indisponible") from exc
+    except LLMError as exc:
+        raise HTTPException(status_code=503, detail="Service LLM temporairement indisponible") from exc
 
 
 @router.post(
@@ -108,4 +116,5 @@ def api_divergence_summary(
     return AIResponse(
         session_id=f"sess-divergence-{application_id}",
         message=summary.summary_text,
+        divergence_summary=summary.model_dump(),
     )

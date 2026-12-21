@@ -11,11 +11,13 @@ import pytest
 from ai.app.agents.need_agent import (
     draft_request,
     draft_offer,
+    draft_offer_from_text,
     normalize_criteria_weights,
     DraftRequestOut,
     DraftOfferOut,
     SuggestedCriteria,
 )
+from ai.app.exceptions import LLMError
 
 
 def test_normalize_weights_sum_100():
@@ -48,6 +50,12 @@ def test_normalize_weights_sum_100():
     total4 = sum(c.weight for c in result4)
     # Doit se répartir équitablement
     assert total4 == 100
+    result5 = normalize_criteria_weights([
+        {"name": "A", "weight": 0},
+        {"name": "B", "weight": 0},
+        {"name": "C", "weight": 0},
+    ])
+    assert [c.weight for c in result5] == [34, 33, 33]
 
 
 def test_draft_request_with_valid_json():
@@ -103,12 +111,8 @@ def test_draft_request_invalid_json_raises():
     with patch("ai.app.agents.need_agent.chat_json") as mock_chat:
         mock_chat.return_value = "Ce n'est pas du JSON valide"
 
-        try:
+        with pytest.raises(LLMError):
             draft_request("texte")
-            assert False, "Expected LLMError or similar"
-        except Exception as e:
-            # Doit lever une erreur (LLMError ou similaire)
-            print(f"Exception type: {type(e).__name__}")
 
 
 def test_draft_offer_from_need():
@@ -148,3 +152,30 @@ def test_draft_offer_defaults():
     assert offer.title == "Poste 1 missions"  # Titre par défaut
     assert offer.missions == ["Mission test"]
     assert "Compétence A" in offer.qualifications
+
+
+def test_draft_offer_from_text_returns_complete_structured_draft():
+    with patch("ai.app.agents.need_agent.chat_json") as mock_chat:
+        mock_chat.return_value = {
+            "title": "Analyste de données",
+            "missions": ["Construire des tableaux de bord"],
+            "location": "Lyon",
+            "qualifications": ["SQL"],
+            "conditions": "CDI",
+        }
+
+        result = draft_offer_from_text("Besoin validé : analyste de données à Lyon")
+
+    assert isinstance(result, DraftOfferOut)
+    assert result.title == "Analyste de données"
+    assert result.location == "Lyon"
+    assert result.conditions == "CDI"
+    mock_chat.assert_called_once()
+
+
+def test_draft_offer_from_text_rejects_malformed_result():
+    with patch("ai.app.agents.need_agent.chat_json") as mock_chat:
+        mock_chat.return_value = {"missions": []}
+
+        with pytest.raises(LLMError, match="brouillon de fiche d'offre est invalide"):
+            draft_offer_from_text("Besoin validé")

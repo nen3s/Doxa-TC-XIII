@@ -37,6 +37,9 @@ class EmbeddingCache:
         )
         self.db.commit()
 
+    def close(self) -> None:
+        self.db.close()
+
 
 def embed_texts(
     texts: list[str],

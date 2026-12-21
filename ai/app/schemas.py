@@ -18,6 +18,7 @@ class Citation(BaseModel):
     application_id: str | None = None
     filename: str
     section: str
+    page: int | None = None
     excerpt: str
     warning: str | None = None  # ex. "Mention Power BI uniquement dans une formation de 2 jours"
 
@@ -48,6 +49,7 @@ class AIResponse(BaseModel):
     message: str
     citations: list[Citation] = Field(default_factory=list)
     proposed_action: ProposedAction | None = None
+    divergence_summary: dict[str, Any] | None = None
 
 
 class ChatRequest(BaseModel):

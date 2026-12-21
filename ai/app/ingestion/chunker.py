@@ -4,6 +4,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pymupdf
+from docx import Document as open_docx
+from docx.oxml.table import CT_Tbl
+from docx.oxml.text.paragraph import CT_P
+from docx.table import Table
+from docx.text.paragraph import Paragraph
 
 SECTION_ALIASES = {
     "SUMMARY": ["profil", "profile", "resume", "summary", "about me", "a propos"],
@@ -44,7 +49,7 @@ class Chunk:
     document_id: str
     filename: str
     section: str
-    page: int
+    page: int | None
     chunk_index: int
     text: str
     language: str
@@ -111,14 +116,9 @@ def _entries(items):
     return [items[a:b] for a, b in zip(cuts, cuts[1:] + [len(items)]) if items[a:b]]
 
 
-def chunk_pdf(path: Path, max_chars: int = 900) -> list[Chunk]:
-    doc = pymupdf.open(path)
-    items = [
-        (pno, ln.strip())
-        for pno, page in enumerate(doc, start=1)
-        for ln in page.get_text().splitlines()
-        if ln.strip()
-    ]
+def _chunk_items(path: Path, items: list[tuple[int | None, str]], max_chars: int) -> list[Chunk]:
+    if max_chars < 1:
+        raise ValueError("max_chars must be positive")
     language = detect_language(" ".join(t for _, t in items))
 
     blocks, section, cur = [], "HEADER", None
@@ -154,3 +154,32 @@ def chunk_pdf(path: Path, max_chars: int = 900) -> list[Chunk]:
             )
             idx += 1
     return chunks
+
+
+def chunk_pdf(path: Path, max_chars: int = 900) -> list[Chunk]:
+    with pymupdf.open(path) as doc:
+        items = [
+            (pno, line.strip())
+            for pno, page in enumerate(doc, start=1)
+            for line in page.get_text().splitlines()
+            if line.strip()
+        ]
+    return _chunk_items(path, items, max_chars)
+
+
+def chunk_docx(path: Path, max_chars: int = 900) -> list[Chunk]:
+    document = open_docx(str(path))
+    items: list[tuple[int | None, str]] = []
+    for block in document.element.body.iterchildren():
+        if isinstance(block, CT_P):
+            text = Paragraph(block, document).text
+        elif isinstance(block, CT_Tbl):
+            table = Table(block, document)
+            text = "\n".join(
+                "\t".join(cell.text for cell in row.cells)
+                for row in table.rows
+            )
+        else:
+            continue
+        items.extend((None, line.strip()) for line in text.splitlines() if line.strip())
+    return _chunk_items(path, items, max_chars)

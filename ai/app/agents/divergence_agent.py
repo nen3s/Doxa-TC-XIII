@@ -16,9 +16,10 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from ..llm import chat_json, LLMError
+from ..prompt_registry import load_prompt
 
 
 # --- Modèles Pydantic ---
@@ -64,7 +65,7 @@ def _format_ranking_input(ranking_data: Dict[str, Any], evaluator_comments: str,
 
     # has_divergence
     if "has_divergence" in ranking_data:
-        parts.append(f"AVECT DÉSACCORD : {ranking_data['has_divergence']}")
+        parts.append(f"DÉSACCORD OFFICIEL : {ranking_data['has_divergence']}")
 
     # Commentaires libres
     if evaluator_comments:
@@ -87,23 +88,7 @@ def divergence_summary(ranking_data: Dict[str, Any], evaluator_comments: str,
         ranking_data, evaluator_comments, manager_comments
     )
 
-    system = """Tu es un assistant de recrutement effectuant une synthèse des divergences
-    entre les avis d'évaluateurs et du manager. À partir des scores officiels et des
-    commentaires libres, identifie :
-
-    - consensus_points : points sur lesquels tous (ou la plupart) sont d'accord
-    - divergence_points : points de désaccord significatifs entre évaluateurs/manager
-    - verification_points : faits ou questions qui doivent être vérifiés avant une décision
-
-    IMPORTANT :
-    - Ne JAMAIS modifier les scores officiels reçus.
-    - Si has_divergence est faux, indiquer qu'il n'y a pas de divergences significatives.
-    - Le texte de réponse doit être construit uniquement à partir des informations fournies.
-    - Le texte FINAL doit toujours terminer par exactement :
-      "Synthèse d'aide à la décision — le score officiel et la décision finale relèvent des acteurs humains."
-
-    Retourne UNIQUEMENT un JSON structuré avec les champs consensus_points, divergence_points,
-    verification_points et summary_text. Pas de texte explicatif ajouté."""
+    system = load_prompt("divergence_summary")
 
     user = f"Données d'analyse :\n{formatted_input}\n\nSynthèse :"
 
@@ -115,51 +100,23 @@ def divergence_summary(ranking_data: Dict[str, Any], evaluator_comments: str,
     if not isinstance(result, dict):
         raise LLMError("La réponse du LLM n'est pas un dictionnaire valide")
 
-    # Extraction des champs
-    consensus_raw = result.get("consensus_points", [])
-    divergence_raw = result.get("divergence_points", [])
-    verification_raw = result.get("verification_points", [])
-    summary_text = result.get("summary_text", "")
-
-    # Construction des objets Pydantic
-    consensus_points = []
-    for item in (consensus_raw or []):
-        if isinstance(item, dict):
-            consensus_points.append(ConsensusPoint(
-                text=item.get("text", ""),
-                authors=item.get("authors", [])
-            ))
-        elif isinstance(item, str):
-            consensus_points.append(ConsensusPoint(text=item))
-
-    divergence_points = []
-    for item in (divergence_raw or []):
-        if isinstance(item, dict):
-            divergence_points.append(DivergencePoint(
-                text=item.get("text", ""),
-                parties=item.get("parties", [])
-            ))
-        elif isinstance(item, str):
-            divergence_points.append(DivergencePoint(text=item))
-
-    verification_points = []
-    for item in (verification_raw or []):
-        if isinstance(item, dict):
-            verification_points.append(VerificationPoint(
-                text=item.get("text", ""),
-                action_needed=item.get("action_needed", "")
-            ))
-        elif isinstance(item, str):
-            verification_points.append(VerificationPoint(text=item))
-
-    # Si pas de summary_text fourni ou si la phrase de fin n'est pas présente, on la construit
     required_ending = "Synthèse d'aide à la décision — le score officiel et la décision finale relèvent des acteurs humains."
-    if not summary_text or required_ending not in summary_text:
-        summary_text = required_ending
+    try:
+        summary = DivergenceSummary.model_validate(result)
+    except ValidationError as exc:
+        raise LLMError(f"La réponse du LLM n'a pas le format de synthèse attendu : {exc}") from exc
 
-    return DivergenceSummary(
-        consensus_points=consensus_points,
-        divergence_points=divergence_points,
-        verification_points=verification_points,
-        summary_text=summary_text,
-    )
+    if ranking_data.get("has_divergence") is False:
+        summary.divergence_points = []
+        if "pas de divergence" not in summary.summary_text.casefold():
+            summary.summary_text = (
+                "Aucune divergence significative n'est signalée dans les données.\n\n"
+                + summary.summary_text
+            )
+    if not summary.summary_text.rstrip().endswith(required_ending):
+        summary.summary_text = (
+            f"{summary.summary_text.rstrip()}\n\n{required_ending}"
+            if summary.summary_text.strip()
+            else required_ending
+        )
+    return summary

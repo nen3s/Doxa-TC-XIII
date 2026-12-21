@@ -81,8 +81,12 @@ def test_summary_text_contains_required_phrase():
         result = divergence_summary(ranking_data, "", "")
 
         # Le code doit ajouter la phrase de fin
+        assert "C'est un résumé classique." in result.summary_text
         assert "Synthèse d'aide à la décision" in result.summary_text
         assert "score officiel" in result.summary_text
+        assert result.summary_text.endswith(
+            "Synthèse d'aide à la décision — le score officiel et la décision finale relèvent des acteurs humains."
+        )
 
 
 def test_scores_present_in_input():

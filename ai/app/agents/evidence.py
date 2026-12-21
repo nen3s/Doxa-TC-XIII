@@ -50,6 +50,7 @@ def build_citations(hits: list[dict], term: str | None = None) -> list[Citation]
                 application_id=h.get("application_id"),
                 filename=h["filename"],
                 section=h["section"],
+                page=h.get("page"),
                 excerpt=make_excerpt(h["text"], term),
                 warning=warning,
             ),

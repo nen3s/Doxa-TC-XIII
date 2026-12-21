@@ -39,6 +39,16 @@ Services locaux :
 - **AI Service (à lancer dans `ai/`)** : `http://localhost:8001/ai/health`
 - **Frontend (à lancer dans `frontend/`)** : `http://localhost:5173`
 
+## Tests du service IA
+
+Depuis la racine du dépôt, dans PowerShell :
+
+```powershell
+.\ai\run-tests.ps1
+```
+
+Le script exécute les suites IA dans leurs contextes isolés pour éviter les collisions entre les packages Python nommés `app`.
+
 ## Règles métier figées (à ne pas casser)
 
 - **Grille d'évaluation** : le **Manager** propose les critères → la **DRH** valide et fige par version (`PROPOSED → FROZEN`).

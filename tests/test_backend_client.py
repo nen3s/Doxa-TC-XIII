@@ -118,6 +118,7 @@ def test_rag_search_success(client: BackendClient, sample_embedding: List[float]
                 "application_id": "app-001",
                 "filename": "CV-0001.pdf",
                 "section": "EXPERIENCE",
+                "page": 2,
                 "text": "Power BI dashboard experience",
             }
         ]
@@ -173,6 +174,7 @@ def test_parse_hits_basic():
                 "application_id": "app-001",
                 "filename": "CV-0001.pdf",
                 "section": "EXPERIENCE",
+                "page": 2,
                 "text": "Power BI dashboard experience",
             }
         ]
@@ -183,6 +185,7 @@ def test_parse_hits_basic():
     assert result[0]["document_id"] == "doc-001"
     assert result[0]["filename"] == "CV-0001.pdf"
     assert result[0]["section"] == "EXPERIENCE"
+    assert result[0]["page"] == 2
     assert "Power BI" in result[0]["text"]
 
 
@@ -194,16 +197,37 @@ def test_parse_hits_empty():
     assert result == []
 
 
-def test_parse_hits_missing_keys():
-    """parse_hits gère les clés manquantes par défaut vide."""
+def test_parse_hits_rejects_missing_citation_fields():
     from ai.app.backend_client import BackendClient
 
     data = {"hits": [{"document_id": "doc-001"}]}  # seules document_id présentes
-    result = BackendClient.parse_hits(data)
-    assert result[0]["document_id"] == "doc-001"
-    assert result[0]["filename"] == ""
-    assert result[0]["section"] == ""
-    assert result[0]["text"] == ""
+    with pytest.raises(BackendUnavailable, match="filename absent ou vide"):
+        BackendClient.parse_hits(data)
+
+
+def test_parse_hits_rejects_malformed_backend_payloads():
+    with pytest.raises(BackendUnavailable, match="objet JSON attendu"):
+        BackendClient.parse_hits([])
+    with pytest.raises(BackendUnavailable, match="liste de résultats attendue"):
+        BackendClient.parse_hits({"hits": {}})
+    with pytest.raises(BackendUnavailable, match="résultat non structuré"):
+        BackendClient.parse_hits({"hits": ["invalid"]})
+    with pytest.raises(BackendUnavailable, match="page doit être un entier"):
+        BackendClient.parse_hits(
+            {
+                "hits": [
+                    {
+                        "document_id": "doc-1",
+                        "filename": "CV.pdf",
+                        "section": "EXPERIENCE",
+                        "text": "Expérience avec données.",
+                        "page": "1",
+                    }
+                ]
+            }
+        )
+    with pytest.raises(BackendUnavailable, match="champ hits absent"):
+        BackendClient.parse_hits({})
 
 
 # --- Tests erreurs ---

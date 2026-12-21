@@ -1,206 +1,208 @@
-"""Script d'ingestion des CV : dry-run par défaut, mode --send pour uploader vers le Backend.
+r"""Chunk local CV PDFs and optionally send them to the Backend.
 
-Usage :
-    python seed\ingest_chunks.py               # dry-run (comportement actuel)
-    python seed\ingest_chunks.py --send        # envoi réel vers le Backend (nécessite INGEST_JWT)
-    python seed\ingest_chunks.py --send --limit 10   # limité à 10 CV
-    python seed\ingest_chunks.py --mapping seed\mapping.csv  # avec mapping
+Dry-run:
+    python seed\ingest_chunks.py --input-dir seed\raw
+
+Real upload (requires a reviewed mapping and INGEST_JWT):
+    python seed\ingest_chunks.py --send --mapping seed\mapping.csv
 """
 
+from __future__ import annotations
+
 import argparse
+import asyncio
+import csv
 import json
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
-sys.path.insert(0, "ai")
+ROOT = Path(__file__).resolve().parents[1]
+AI_ROOT = ROOT / "ai"
+sys.path.insert(0, str(AI_ROOT))
 
-from app.ingestion.chunker import chunk_pdf
-from app.ingestion.embeddings import EmbeddingCache, embed_texts, fake_embed
-from app.llm import embed as llm_embed
 from app.backend_client import BackendClient
+from app.config import settings
+from app.ingestion.chunker import chunk_docx, chunk_pdf
+from app.ingestion.embeddings import EmbeddingCache, embed_texts
+from app.llm import embed as llm_embed
 
-# Chemins
-RAW = Path("seed/raw")
-OUT_DRY = Path("ai/.cache/upsert_dryrun.jsonl")
-BATCH = 64
+DEFAULT_INPUT_DIR = ROOT / "seed" / "raw"
+OUT_DRY = AI_ROOT / ".cache" / "upsert_dryrun.jsonl"
+BATCH_SIZE = 64
 
 
-def to_payload(c, application_id=None, offer_id=None):
+def to_payload(chunk: Any, application_id: str | None, offer_id: str | None) -> dict[str, Any]:
     return {
-        "document_id": c.document_id,
-        "application_id": application_id,  # fourni par le mapping
-        "offer_id": offer_id,              # fourni par le mapping
-        "filename": c.filename,
-        "section": c.section,
-        "page": c.page,
-        "chunk_index": c.chunk_index,
-        "language": c.language,
-        "duration_hint": c.duration_hint,
-        "text": c.text,
+        "document_id": chunk.document_id,
+        "application_id": application_id,
+        "offer_id": offer_id,
+        "filename": chunk.filename,
+        "section": chunk.section,
+        "page": chunk.page,
+        "chunk_index": chunk.chunk_index,
+        "language": chunk.language,
+        "duration_hint": chunk.duration_hint,
+        "text": chunk.text,
     }
 
 
-def parse_mapping(mapping_path: Path) -> dict:
-    """Lit le mapping CSV et retourne {cv_file: {application_id, offer_id}}.
+def parse_mapping(mapping_path: Path) -> dict[str, dict[str, str]]:
+    """Load CSV rows keyed by CV filename; IDs must be present for every mapped row."""
+    if not mapping_path.is_file():
+        raise FileNotFoundError(f"Fichier de mapping introuvable : {mapping_path}")
 
-    Colonnes attendues : cv_file, application_id, offer_id
-    Si une ligne manque application_id ou offer_id, la valeur vaut None.
-    """
-    mapping = {}
-    if not mapping_path.exists():
-        print(f"⚠️  Mapping introuvable : {mapping_path}, application_id et offer_id valent None pour tous les CV")
-        return mapping
-
-    import csv
-    with open(mapping_path, "r", encoding="utf-8") as f:
-        reader = csv.DictReader(f)
+    mapping: dict[str, dict[str, str]] = {}
+    with mapping_path.open("r", encoding="utf-8-sig", newline="") as stream:
+        reader = csv.DictReader(stream)
+        if not reader.fieldnames or not {"application_id", "offer_id"}.issubset(reader.fieldnames):
+            raise ValueError("Le mapping doit contenir application_id et offer_id")
         for row in reader:
-            cv_file = row.get("cv_file") or row.get("filename") or ""
-            if not cv_file:
-                continue
-            app_id = row.get("application_id") or None
-            offer_id = row.get("offer_id") or None
-            mapping[cv_file] = {"application_id": app_id, "offer_id": offer_id}
+            filename = (row.get("cv_file") or row.get("filename") or "").strip()
+            application_id = (row.get("application_id") or "").strip()
+            offer_id = (row.get("offer_id") or "").strip()
+            if not filename or not application_id or not offer_id:
+                raise ValueError("Chaque ligne du mapping doit définir le CV, application_id et offer_id")
+            if filename in mapping:
+                raise ValueError(f"CV présent plusieurs fois dans le mapping : {filename}")
+            mapping[filename] = {
+                "application_id": application_id,
+                "offer_id": offer_id,
+            }
     return mapping
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Ingestion des CV")
-    parser.add_argument(
-        "--send",
-        action="store_true",
-        help="Envoi réel vers le Backend (nécessite INGEST_JWT dans l'env)",
+def discover_documents(input_dir: Path, limit: int | None = None) -> list[Path]:
+    if limit is not None and limit < 1:
+        raise ValueError("--limit doit être un entier positif")
+    if not input_dir.is_dir():
+        raise FileNotFoundError(f"Dossier de CV introuvable : {input_dir}")
+    files = sorted(
+        path
+        for path in input_dir.rglob("*")
+        if path.is_file() and path.suffix.casefold() in {".pdf", ".docx"}
     )
-    parser.add_argument(
-        "--mapping",
-        type=Path,
-        default=None,
-        help="Chemin vers seed\mapping.csv (colonnes cv_file, application_id, offer_id)",
-    )
-    parser.add_argument(
-        "--limit",
-        type=int,
-        default=None,
-        help="Nombre maximal de CV à traiter",
-    )
+    if limit is not None:
+        files = files[:limit]
+    if not files:
+        raise ValueError(f"Aucun fichier PDF ou DOCX trouvé dans : {input_dir}")
+    return files
+
+
+def build_payloads(
+    input_dir: Path,
+    mapping: dict[str, dict[str, str]] | None = None,
+    limit: int | None = None,
+    require_mapping: bool = False,
+) -> list[dict[str, Any]]:
+    files = discover_documents(input_dir, limit)
+    mapping = mapping or {}
+    if require_mapping:
+        unmapped = [
+            path.name
+            for path in files
+            if not mapping.get(path.name, {}).get("application_id")
+            or not mapping.get(path.name, {}).get("offer_id")
+        ]
+        if unmapped:
+            raise ValueError(
+                "Upload refusé : mapping application_id/offer_id manquant pour "
+                + ", ".join(unmapped[:10])
+            )
+
+    payloads: list[dict[str, Any]] = []
+    for path in files:
+        row = mapping.get(path.name, {})
+        chunker = chunk_pdf if path.suffix.casefold() == ".pdf" else chunk_docx
+        for chunk in chunker(path):
+            payloads.append(
+                to_payload(
+                    chunk,
+                    application_id=row.get("application_id"),
+                    offer_id=row.get("offer_id"),
+                )
+            )
+    if not payloads:
+        raise ValueError("Aucun chunk exploitable n'a été extrait des PDF")
+    return payloads
+
+
+def write_dry_run(
+    payloads: list[dict[str, Any]], output: Path | None = None
+) -> Path:
+    if output is None:
+        output = OUT_DRY
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with output.open("w", encoding="utf-8") as stream:
+        for start in range(0, len(payloads), BATCH_SIZE):
+            stream.write(
+                json.dumps(
+                    {"chunks": payloads[start : start + BATCH_SIZE]},
+                    ensure_ascii=False,
+                )
+                + "\n"
+            )
+    return output
+
+
+async def upload_batches(payloads: list[dict[str, Any]], token: str) -> int:
+    client = BackendClient(token=token)
+    try:
+        for start in range(0, len(payloads), BATCH_SIZE):
+            await client.chunks_upsert(payloads[start : start + BATCH_SIZE])
+    finally:
+        await client.close()
+    return len(payloads)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Ingestion des CV PDF et DOCX")
+    parser.add_argument("--input-dir", type=Path, default=DEFAULT_INPUT_DIR)
+    parser.add_argument("--mapping", type=Path)
+    parser.add_argument("--limit", type=int)
+    parser.add_argument("--send", action="store_true", help="Uploader vers le Backend réel")
     args = parser.parse_args()
 
-    # Si --send sans INGEST_JWT, refuser
-    if args.send and not os.getenv("INGEST_JWT"):
-        print("❌  Erreur : variable d'environnement INGEST_JWT introuvable. Définie-la avant de lancer --send.")
-        sys.exit(1)
+    token = os.getenv("INGEST_JWT")
+    if args.send and not token:
+        parser.error("--send exige INGEST_JWT")
+    if args.send and not args.mapping:
+        parser.error("--send exige --mapping pour limiter les chunks à une offre autorisée")
 
-    # Chargement du mapping si fourni
-    mapping = {}
-    if args.mapping:
-        mapping = parse_mapping(args.mapping)
+    mapping = parse_mapping(args.mapping) if args.mapping else {}
+    payloads = build_payloads(
+        args.input_dir,
+        mapping=mapping,
+        limit=args.limit,
+        require_mapping=args.send,
+    )
+    print(f"{len(payloads)} chunks extraits de {args.input_dir}")
 
-    # Récupérer le token si --send
-    token = os.getenv("INGEST_JWT") if args.send else None
-
-    # Step 1 : Chunking (même logique que le dry-run actuel)
-    print("(1/4) Parcours des CV dans", RAW)
-    payloads = []
-    cv_files_processed = 0
-
-    for pdf_path in sorted(RAW.rglob("*.pdf")):
-        if args.limit and cv_files_processed >= args.limit:
-            print(f"(2) Arrêt après {args.limit} CVs demandés.")
-            break
-
-        filename = pdf_path.name
-        chunks = chunk_pdf(pdf_path)
-
-        # Récupérer les infos du mapping si disponible
-        mapping_info = mapping.get(filename, {})
-        application_id = mapping_info.get("application_id")
-        offer_id = mapping_info.get("offer_id")
-
-        if application_id is None:
-            print(f"  (3) Aucun application_id pour {filename} (via mapping)")
-        if offer_id is None:
-            print(f"  (3) Aucun offer_id pour {filename} (via mapping)")
-
-        for c in chunks:
-            payload = to_payload(
-                c,
-                application_id=application_id,
-                offer_id=offer_id,
-            )
-            payloads.append(payload)
-
-        cv_files_processed += 1
-        print(f"  (4) {filename} : {len(chunks)} chunks")
-
-    total_chunks = len(payloads)
-    print(f"(5) Total chunks : {total_chunks} sur {cv_files_processed} CVs")
-
-    # Step 2 : Mode dry-run (comportement actuel)
     if not args.send:
-        print("(6) Mode dry-run : generation du fichier local")
-        OUT_DRY.parent.mkdir(parents=True, exist_ok=True)
-        batches = [payloads[i : i + BATCH] for i in range(0, len(payloads), BATCH)]
-        with OUT_DRY.open("w", encoding="utf-8") as fh:
-            for b in batches:
-                fh.write(json.dumps({"chunks": b}, ensure_ascii=False) + "\n")
-        print(f"(7) Fichier ecrit : {OUT_DRY} ({OUT_DRY.stat().st_size // 1024} Ko)")
-        sample = dict(payloads[2]) if len(payloads) > 2 else {}
-        sample["text"] = sample.get("text", "")[:80] + "..."
-        print("(8) Exemple :", json.dumps(sample, ensure_ascii=False, indent=2))
+        output = write_dry_run(payloads)
+        print(f"Dry-run écrit dans {output}")
         return
 
-    # Step 3 : Mode envoi reel --send
-    print("(9) Mode envoi vers le Backend...")
-    client = BackendClient(token=token)
+    cache = EmbeddingCache(path=AI_ROOT / ".cache" / "embeddings.sqlite3")
+    try:
+        vectors = embed_texts(
+            [payload["text"] for payload in payloads],
+            embed_fn=lambda texts: llm_embed(texts, input_type="passage"),
+            model=settings.embedding_model,
+            cache=cache,
+        )
+    finally:
+        cache.close()
 
-    # Step 3a : Generer les embeddings
-    print("(10) Generation des embeddings (input_type='passage')...")
-    texts = [p["text"] for p in payloads]
-
-    # Utiliser EmbeddingCache + embed_texts avec llm.embed comme fn
-    cache = EmbeddingCache(path=Path("ai/.cache/embeddings.sqlite3"))
-    # llm.embed est notre fonction qui POST vers NVIDIA et verifie la dimension
-    # Elle accepte input_type="passage" pour les chunks de CV
-    embeddings = embed_texts(
-        texts,
-        embed_fn=llm_embed,
-        model=settings.embedding_model,
-        cache=cache,
-        batch_size=64,
-    )
-
-    print(f"  (11) {len(embeddings)} embeddings pret (dimension={len(embeddings[0]) if embeddings else 0})")
-
-    # Step 4 : Associer les embeddings aux payloads
-    for i, payload in enumerate(payloads):
-        if i < len(embeddings):
-            payload["embedding"] = embeddings[i]
-        else:
-            payload["embedding"] = [0.0] * settings.embedding_dim
-
-    # Step 5 : Envoi par batch via BackendClient.chunks_upsert
-    batches = [payloads[i : i + BATCH] for i in range(0, len(payloads), BATCH)]
-    print(f"(12) {len(batches)} batches de {BATCH} chunks a envoyer...")
-
-    success_count = 0
-    error_count = 0
-
-    for idx, batch in enumerate(batches, start=1):
-        try:
-            response = client.chunks_upsert(batch)
-            if response.status_code == 200:
-                success_count += len(batch)
-                print(f"  (13) Batch {idx}/{len(batches)} : OK ({len(batch)} chunks)")
-            else:
-                print(f"  (14) Batch {idx}/{len(batches)} : {response.status_code}")
-                error_count += len(batch)
-        except Exception as e:
-            print(f"  (15) Batch {idx}/{len(batches)} : Erreur - {e}")
-            error_count += len(batch)
-
-    client.close()
-    print(f"\n(16) Resume : {success_count} envoyes avec succes, {error_count} en erreur")
+    if len(vectors) != len(payloads):
+        raise ValueError("Le fournisseur d'embeddings n'a pas renvoyé un vecteur par chunk")
+    payloads = [
+        {**payload, "embedding": vector}
+        for payload, vector in zip(payloads, vectors)
+    ]
+    uploaded = asyncio.run(upload_batches(payloads, token))
+    print(f"{uploaded} chunks envoyés au Backend")
 
 
 if __name__ == "__main__":
