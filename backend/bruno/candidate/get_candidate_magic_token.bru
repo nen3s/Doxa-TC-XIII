@@ -1,0 +1,11 @@
+meta {
+  name: Get Candidate Magic Token
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/v1/candidate/magic/{{magicToken}}
+  body: none
+  auth: none
+}

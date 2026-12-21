@@ -1,0 +1,13 @@
+meta {
+  name: Patch Notifications Id Read
+  type: http
+  seq: 45
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/notifications/{{notificationId}}/read
+  body: none
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

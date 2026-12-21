@@ -1,0 +1,16 @@
+meta {
+  name: Post Auth Login
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/login
+  body:json {
+{
+    "email": "candidate@example.test",
+    "password": "replace-with-test-password"
+}
+  }
+  auth: none
+}

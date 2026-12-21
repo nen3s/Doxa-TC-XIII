@@ -1,0 +1,18 @@
+meta {
+  name: Post Applications Id Final Decision Record
+  type: http
+  seq: 42
+}
+
+post {
+  url: {{baseUrl}}/api/v1/applications/{{applicationId}}/final-decision/record
+  body:json {
+{
+    "outcome": "SELECTED",
+    "comment": "Replace with a valid test value"
+}
+  }
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

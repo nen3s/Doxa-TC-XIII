@@ -1,0 +1,13 @@
+meta {
+  name: Get Documents Id Text
+  type: http
+  seq: 30
+}
+
+get {
+  url: {{baseUrl}}/api/v1/documents/{{documentId}}/text
+  body: none
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

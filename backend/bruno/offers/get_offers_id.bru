@@ -1,0 +1,13 @@
+meta {
+  name: Get Offers Id
+  type: http
+  seq: 15
+}
+
+get {
+  url: {{baseUrl}}/api/v1/offers/{{offerId}}
+  body: none
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

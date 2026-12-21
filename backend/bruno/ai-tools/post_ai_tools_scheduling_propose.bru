@@ -1,0 +1,25 @@
+meta {
+  name: Post Ai Tools Scheduling Propose
+  type: http
+  seq: 49
+}
+
+post {
+  url: {{baseUrl}}/api/v1/ai-tools/scheduling/propose
+  body:json {
+{
+    "application_ids": [
+        "{{applicationId}}"
+    ],
+    "required_skills": [
+        "sample"
+    ],
+    "date_from": "2030-01-02T10:00:00Z",
+    "date_to": "2030-01-16T10:00:00Z",
+    "duration_min": 60
+}
+  }
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

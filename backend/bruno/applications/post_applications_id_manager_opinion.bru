@@ -1,0 +1,18 @@
+meta {
+  name: Post Applications Id Manager Opinion
+  type: http
+  seq: 28
+}
+
+post {
+  url: {{baseUrl}}/api/v1/applications/{{applicationId}}/manager-opinion
+  body:json {
+{
+    "opinion": "Replace with a valid test value",
+    "stance": "FAVORABLE"
+}
+  }
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

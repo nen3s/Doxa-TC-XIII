@@ -1,0 +1,13 @@
+meta {
+  name: Get Offers Id Grid
+  type: http
+  seq: 23
+}
+
+get {
+  url: {{baseUrl}}/api/v1/offers/{{offerId}}/grid
+  body: none
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

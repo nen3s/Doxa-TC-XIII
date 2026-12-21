@@ -1,0 +1,16 @@
+meta {
+  name: Post Candidate Magic Token Select Slot
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/v1/candidate/magic/{{magicToken}}/select-slot
+  body:json {
+{
+    "interview_id": "{{interviewId}}",
+    "slot_id": "{{slotId}}"
+}
+  }
+  auth: none
+}

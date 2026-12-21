@@ -1,0 +1,13 @@
+meta {
+  name: Post Applications Id Transmit To Drh
+  type: http
+  seq: 40
+}
+
+post {
+  url: {{baseUrl}}/api/v1/applications/{{applicationId}}/transmit-to-drh
+  body: none
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

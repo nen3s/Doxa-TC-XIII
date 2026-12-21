@@ -1,0 +1,19 @@
+meta {
+  name: Post Applications Id Preselect
+  type: http
+  seq: 26
+}
+
+post {
+  url: {{baseUrl}}/api/v1/applications/{{applicationId}}/preselect
+  body:json {
+{
+    "decision": "PRESELECTED",
+    "reason": "Replace with a valid test value",
+    "ask_manager": false
+}
+  }
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

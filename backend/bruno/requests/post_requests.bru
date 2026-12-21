@@ -1,0 +1,28 @@
+meta {
+  name: Post Requests
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/v1/requests
+  body:json {
+{
+    "title": "Example backend test",
+    "reason": "DEPARTURE",
+    "locations": [
+        "sample"
+    ],
+    "headcount": 1,
+    "missions": "Replace with a valid test value",
+    "must_have_skills": [
+        "sample"
+    ],
+    "learnable_skills": [],
+    "submit": false
+}
+  }
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

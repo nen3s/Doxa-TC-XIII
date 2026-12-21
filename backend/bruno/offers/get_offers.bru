@@ -1,0 +1,20 @@
+meta {
+  name: Get Offers
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseUrl}}/api/v1/offers
+  body: none
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}
+
+params:query {
+  status: DRAFT
+  department_id: {{departmentId}}
+  page: 1
+  size: 20
+}

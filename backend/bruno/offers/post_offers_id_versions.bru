@@ -1,0 +1,24 @@
+meta {
+  name: Post Offers Id Versions
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{baseUrl}}/api/v1/offers/{{offerId}}/versions
+  body:json {
+{
+    "title": "Example backend test",
+    "description": "Replace with a valid test value",
+    "locations": [
+        "sample"
+    ],
+    "qualifications": "Replace with a valid test value",
+    "conditions": "Replace with a valid test value",
+    "carry_over_grid": true
+}
+  }
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

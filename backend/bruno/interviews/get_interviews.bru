@@ -1,0 +1,21 @@
+meta {
+  name: Get Interviews
+  type: http
+  seq: 31
+}
+
+get {
+  url: {{baseUrl}}/api/v1/interviews
+  body: none
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}
+
+params:query {
+  offer_id: {{offerId}}
+  evaluator_id: {{evaluatorId}}
+  status: PROPOSED
+  from: 2030-01-02
+  to: 2030-01-16
+}
