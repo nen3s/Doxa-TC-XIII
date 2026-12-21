@@ -86,7 +86,7 @@ FinalVote:
 | **Clôturer l'offre (`OPEN → CLOSED`)** | ✗ | ✗ | **✓** | ✗ | ✗ | ✗ |
 | Lire CV / Dossiers | Son dept. (présél.+) | Tous (< 1 an) | Offres gérées (< 1 an) | Offres actives | **Assignés uniquement & offre `OPEN` & `< 1 an`** | **Ses propres pièces** |
 | Présélectionner / écarter + motif | Avis optionnel | Lecture | ✓ | ✗ | ✗ | ✗ |
-| Planifier / reprogrammer entretien | ✗ | Lecture | Signalement seul | **✓** | Signalement seul | Confirme / demande report |
+| Planifier / reprogrammer entretien | ✗ | Lecture | Lecture (notifié) | **✓** | Signalement seul | Confirme / choisit créneau / demande report |
 | Soumettre grille évaluation | ✗ | Lecture | Lecture | Lecture | **✓ (assignés)** | ✗ |
 | Double validation finale | **✓ (vote)** | **✓ (vote + enregistre)** | Lecture | ✗ | ✗ | Voit résultat final |
 | Lire `audit_logs` | Ses demandes | **Tous** | Ses offres | Ses plannings | ✗ | ✗ |
@@ -128,7 +128,7 @@ FinalVote:
 - `GET /api/v1/interviews?offer_id=&evaluator_id=&status=&from=&to=`
 - `POST /api/v1/interviews` (`INTERNAL_EVALUATOR` — vérifie conflits SQL, peut attacher **3–5 `proposed_slots` anonymisés** et **envoie l'email magic link via `Mailpit`**)
 - `PATCH /api/v1/interviews/{id}/reschedule` (`INTERNAL_EVALUATOR`, met `rescheduled_from_id`, annule ancien créneau, **notifie candidat par email `Mailpit` mentionnant explicitement l'annulation de l'ancien créneau** + évaluateurs + recruteur)
-- `POST /api/v1/evaluators/unavailability` (`OP_EVAL` ou `RECRUITER` pour son compte — bascule les entretiens impactés en `CANCELLED_EVALUATOR` + notifs immédiates à `INTERNAL_EVAL`, `RECRUITER`, `CANDIDATE` via email)
+- `POST /api/v1/evaluators/unavailability` (`OP_EVAL` — bascule les entretiens impactés en `CANCELLED_EVALUATOR` + notifs immédiates à `INTERNAL_EVAL` pour reprogrammation, `RECRUITER` pour suivi, et `CANDIDATE` via email)
 - `GET /api/v1/availability/slots?evaluator_ids=&date_from=&date_to=&duration_min=` (moteur déterministe renvoyant créneaux anonymisés)
 
 ### Évaluations, scores déterministes & décision finale (`BE-B` + `BE-A`)
