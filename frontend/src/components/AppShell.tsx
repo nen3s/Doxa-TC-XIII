@@ -40,9 +40,10 @@ const NAV_BY_ROLE: Record<Exclude<Role, "CANDIDATE">, ShellNavItem[]> = {
     { key: "validation", label: "Validation finale", icon: CheckCircle2 },
   ],
   DRH: [
-    { key: "requests", label: "Demandes à examiner", icon: LayoutGrid },
-    { key: "strategies", label: "Stratégies", icon: FileText },
-    { key: "decisions", label: "Décisions finales", icon: ShieldCheck },
+    { key: "dashboard", label: "Tableau de bord", icon: LayoutGrid },
+    { key: "requests", label: "Examen des demandes", icon: FileText },
+    { key: "strategies", label: "Validation stratégies", icon: CheckCircle2 },
+    { key: "decisions", label: "Centre de décision", icon: ShieldCheck },
     { key: "audit", label: "Journal d'audit", icon: Search },
   ],
   RECRUITER: [
