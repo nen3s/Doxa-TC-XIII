@@ -1,10 +1,42 @@
-﻿import os
-from dotenv import load_dotenv
+from pathlib import Path
 
-load_dotenv()
-LLM_API_KEY = os.getenv("LLM_API_KEY", "")
-LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://ai-gateway.etic-club.com/v1")
-LLM_MODEL = os.getenv("LLM_MODEL", "ai-grid/Qwen/Qwen4-35B-A3B")
-MOCK = os.getenv("MOCK_BACKEND", "true").lower() == "true"
-BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8080")
-JWT_SECRET = os.getenv("JWT_SECRET", "")
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ROOT = Path(__file__).resolve().parents[2]  # racine du repo
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=(
+            ROOT / ".env",
+            ROOT / "ai" / ".env",
+            ROOT / "ai" / "doxa-ai-b" / ".env",
+        ),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    backend_url: str = "http://localhost:8000"
+    jwt_secret: str = ""
+    jwt_algorithm: str = "HS256"
+    ai_timeout_seconds: int = 20
+    mock_backend: bool = True
+
+    llm_provider: str = "openai"
+    llm_api_key: str = ""
+    llm_model: str = ""
+    embedding_model: str = ""
+    embedding_dim: int = 1536
+    embedding_cache_path: Path = ROOT / "ai" / ".cache" / "embeddings.sqlite3"
+    llm_base_url: str = "https://ai-gateway.etic-club.com/v1"
+
+
+settings = Settings()
+
+# Compatibility aliases used by Agent B's existing API and graph.
+LLM_API_KEY = settings.llm_api_key
+LLM_BASE_URL = settings.llm_base_url
+LLM_MODEL = settings.llm_model
+MOCK = settings.mock_backend
+BACKEND_URL = settings.backend_url
+JWT_SECRET = settings.jwt_secret

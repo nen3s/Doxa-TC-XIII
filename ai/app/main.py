@@ -1,14 +1,28 @@
 import uuid
+import re
 import httpx
 from fastapi import FastAPI, Depends, HTTPException
 from .agents import scheduling
 from .graph import graph
 from .guard import current_user, User
 from .llm import LLMError
+from .routes_ai_a import router as ai_a_router
 from .schemas import ChatRequest, AIResponse
 
 app = FastAPI(title="Doxa AI-B")
+app.include_router(ai_a_router)
 SESSIONS: dict[tuple[str, str], list[str]] = {}
+SESSION_SKILLS: dict[tuple[str, str], str] = {}
+
+SKILL_ON = re.compile(
+    r"^(?:/skill\s+grill-me|active\s+(?:le\s+mode\s+)?grill\s*me)"
+    r"(?:\s*:\s*(.*))?$",
+    re.IGNORECASE,
+)
+SKILL_OFF = re.compile(
+    r"^(?:/skill\s+off|stop\s+grill\s*me|désactive\s+(?:le\s+mode\s+)?grill\s*me)$",
+    re.IGNORECASE,
+)
 
 @app.get("/ai/health")
 def health():
@@ -17,11 +31,38 @@ def health():
 @app.post("/ai/chat", response_model=AIResponse)
 async def chat(req: ChatRequest, user: User = Depends(current_user)):
     sid = req.session_id or f"sess-{uuid.uuid4().hex[:8]}"
-    history = SESSIONS.setdefault((user.id, sid), [])
-    history.append(req.message)
+    session_key = (user.id, sid)
+    history = SESSIONS.setdefault(session_key, [])
+    message = req.message.strip()
+
+    if SKILL_OFF.fullmatch(message):
+        SESSION_SKILLS.pop(session_key, None)
+        return AIResponse(session_id=sid, message="Mode « Grill me » désactivé.")
+
+    activation = SKILL_ON.fullmatch(message)
+    if activation:
+        SESSION_SKILLS[session_key] = "grill_me"
+        message = (activation.group(1) or "").strip()
+        if not message:
+            return AIResponse(
+                session_id=sid,
+                message=(
+                    "Mode « Grill me » activé. Présente ton idée ou ton plan ; "
+                    "je vais le challenger avec une question à la fois."
+                ),
+            )
+
+    history.append(message)
     del history[:-4]
     try:
-        out = await graph.ainvoke({"user": user, "history": history, "offer_id": req.offer_id})
+        out = await graph.ainvoke(
+            {
+                "user": user,
+                "history": history,
+                "offer_id": req.offer_id,
+                "skill": SESSION_SKILLS.get(session_key),
+            }
+        )
     except LLMError as e:
         print("LLM:", e)
         return AIResponse(session_id=sid, message="Le service IA est momentanément indisponible. Réessayez.")

@@ -2,26 +2,30 @@
 from typing import TypedDict
 from langgraph.graph import StateGraph, START, END
 from . import llm, guard
-from .agents import scheduling, questions
+from .agents import grill_me, scheduling, questions
+from .prompt_registry import load_prompt
 from .schemas import Intent
 
 class State(TypedDict, total=False):
     user: object
     history: list[str]
     offer_id: str | None
+    skill: str | None
     intent: Intent
     message: str
     action: object
 
-SYSTEM = """Classe la demande de recrutement et extrais les paramètres. Intentions : PLAN (planifier des entretiens),
-RESCHEDULE (reprogrammer), UNAVAILABLE (signaler une indisponibilité), QUESTIONS (questions d'entretien), OTHER.
-Les messages sont du plus ancien au plus récent : complète la demande en cours avec les réponses aux précisions.
-N'invente aucune valeur : mets null si elle est absente."""
-
 async def understand(state: State):
-    intent = await llm.structured(SYSTEM, "\n".join(state["history"]), Intent)
+    intent = await llm.structured(
+        load_prompt("orchestrator"),
+        "\n".join(state["history"]),
+        Intent,
+    )
     intent.offer_id = intent.offer_id or state.get("offer_id")
     return {"intent": intent}
+
+def entry(state: State) -> str:
+    return "grill_me" if state.get("skill") == "grill_me" else "understand"
 
 def route(state: State) -> str:
     kind = state["intent"].intent
@@ -44,14 +48,18 @@ async def agent4(state: State):
              for i, q in enumerate(items, 1)]
     return {"message": "\n".join(lines)}
 
+async def grill_me_agent(state: State):
+    return {"message": await grill_me.respond(state["history"])}
+
 g = StateGraph(State)
 g.add_node("understand", understand)
 g.add_node("agent3", agent3)
 g.add_node("agent4", agent4)
+g.add_node("grill_me", grill_me_agent)
 g.add_node("denied", lambda s: {"message": "Votre rôle n'autorise pas cette action."})
 g.add_node("other", lambda s: {"message": "Je peux planifier, reprogrammer ou préparer des questions d'entretien."})
-g.add_edge(START, "understand")
+g.add_conditional_edges(START, entry, ["understand", "grill_me"])
 g.add_conditional_edges("understand", route, ["agent3", "agent4", "denied", "other"])
-for node in ("agent3", "agent4", "denied", "other"):
+for node in ("agent3", "agent4", "denied", "other", "grill_me"):
     g.add_edge(node, END)
 graph = g.compile()
