@@ -1,0 +1,18 @@
+meta {
+  name: Post Applications Id Final Decision Vote
+  type: http
+  seq: 41
+}
+
+post {
+  url: {{baseUrl}}/api/v1/applications/{{applicationId}}/final-decision/vote
+  body:json {
+{
+    "vote": "APPROVE",
+    "comment": "Replace with a valid test value"
+}
+  }
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

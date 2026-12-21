@@ -1,0 +1,13 @@
+meta {
+  name: Post Applications Id Request Manager Opinion
+  type: http
+  seq: 27
+}
+
+post {
+  url: {{baseUrl}}/api/v1/applications/{{applicationId}}/request-manager-opinion
+  body: none
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

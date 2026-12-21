@@ -1,0 +1,11 @@
+meta {
+  name: Get Candidate Magic Token Documents Document Id Download
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/v1/candidate/magic/{{magicToken}}/documents/{{documentId}}/download
+  body: none
+  auth: none
+}

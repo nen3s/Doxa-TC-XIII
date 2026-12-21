@@ -1,0 +1,20 @@
+meta {
+  name: Get Availability Slots
+  type: http
+  seq: 37
+}
+
+get {
+  url: {{baseUrl}}/api/v1/availability/slots
+  body: none
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}
+
+params:query {
+  evaluator_ids: {{evaluatorId}}
+  date_from: 2030-01-02T00:00:00Z
+  date_to: 2030-01-16T00:00:00Z
+  duration_min: 60
+}

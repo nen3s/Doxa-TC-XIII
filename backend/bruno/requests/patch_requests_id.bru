@@ -1,0 +1,17 @@
+meta {
+  name: Patch Requests Id
+  type: http
+  seq: 11
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/requests/{{requestId}}
+  body:json {
+{
+    "submit": false
+}
+  }
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

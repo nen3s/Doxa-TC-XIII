@@ -1,0 +1,13 @@
+meta {
+  name: Get Offers Id Ranking
+  type: http
+  seq: 39
+}
+
+get {
+  url: {{baseUrl}}/api/v1/offers/{{offerId}}/ranking
+  body: none
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

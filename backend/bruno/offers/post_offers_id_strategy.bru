@@ -1,0 +1,19 @@
+meta {
+  name: Post Offers Id Strategy
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{baseUrl}}/api/v1/offers/{{offerId}}/strategy
+  body:json {
+{
+    "channels": [
+        "INTERNAL"
+    ]
+}
+  }
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

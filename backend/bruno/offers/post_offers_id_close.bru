@@ -1,0 +1,17 @@
+meta {
+  name: Post Offers Id Close
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{baseUrl}}/api/v1/offers/{{offerId}}/close
+  body:json {
+{
+    "reason": "Replace with a valid test value"
+}
+  }
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

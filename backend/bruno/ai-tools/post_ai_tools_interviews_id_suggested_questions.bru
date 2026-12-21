@@ -1,0 +1,23 @@
+meta {
+  name: Post Ai Tools Interviews Id Suggested Questions
+  type: http
+  seq: 51
+}
+
+post {
+  url: {{baseUrl}}/api/v1/ai-tools/interviews/{{interviewId}}/suggested-questions
+  body:json {
+{
+    "questions": [
+        {
+            "skill": "Replace with a valid test value",
+            "question": "Replace with a valid test value",
+            "rationale": "Replace with a valid test value"
+        }
+    ]
+}
+  }
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

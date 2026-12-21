@@ -183,3 +183,154 @@ FinalVote:
 - [ ] **Preuves sécurité** démontrables via API/UI : `OPERATIONAL_EVALUATOR` reçoit `403` sur une offre autre ou **clôturée par le recruteur** ; `rag/search` ne renvoie **jamais** de chunk interdit ou **> 1 an**.
 - [ ] `audit_logs` permet de reconstituer en 1 requête tout l'historique d'un recrutement (auteur, date, version de fiche/grille, motif).
 - [ ] Score officiel et classement calculés à 100 % par code déterministe vérifié par test unitaire.
+
+---
+
+## 9. Calendly integration
+
+> Additive integration specification; it does not replace Doxa's existing interview workflow or RBAC rules.
+
+### 9.1 Purpose and ownership
+
+Doxa integrates with Calendly API v2 through OAuth 2.1 Authorization Code + PKCE (S256). Each operational evaluator connects their own Calendly account. Doxa remains the source of truth for recruitment entities, assignments, interview status, candidate progress, audit history and authorization. Calendly is an external availability and booking provider.
+
+The integration must not expose Calendly credentials to Frontend or Agentic AI. Calendly credentials are used only by the Backend integration service.
+
+### 9.2 OAuth lifecycle
+
+1. `GET /api/v1/integrations/calendly/authorize` --- `OPERATIONAL_EVALUATOR` only. Generate cryptographically random `state` and PKCE `code_verifier`; derive `code_challenge` with SHA-256 and base64url. Store state/verifier temporarily with the authenticated Doxa user, expiry and one-time-use status. Redirect to Calendly authorization.
+2. `GET /api/v1/integrations/calendly/callback?code=&state=` --- public OAuth callback, not a general unauthenticated API. Validate one-time state, expiry and initiating user binding. Exchange code at `https://auth.calendly.com/oauth/token`, using the original redirect URI and PKCE verifier. Server-side client authentication uses the configured client credentials. Fetch/validate Calendly identity and persist the connection.
+3. `GET /api/v1/integrations/calendly/status` --- authenticated evaluator; returns connection status, provider account label/URI and granted scopes only. Never returns tokens.
+4. `DELETE /api/v1/integrations/calendly/connection` --- `OPERATIONAL_EVALUATOR` only; revoke/disconnect where supported, delete encrypted credentials and mark the integration disconnected. Preserve Doxa audit history and interview records.
+5. Refresh access tokens server-side. Calendly access tokens expire after two hours. Refresh tokens are single-use/rotating: atomically replace the stored refresh token after every successful refresh. Handle `invalid_grant` by marking the connection as requiring reconnection.
+
+OAuth security requirements:
+- PKCE `S256` is mandatory.
+- Validate `state` with constant-time comparison, one-time use and short expiry.
+- Bind the OAuth attempt to the logged-in Doxa evaluator.
+- Never accept a `user_id` from the browser as authority; derive it from the authenticated session/OAuth attempt.
+- Store client secret and webhook signing key in server environment/secrets manager.
+- Encrypt access and refresh tokens at rest; restrict database access and redact tokens from logs.
+- Use HTTPS in production; localhost HTTP is permitted for Sandbox development.
+- Request least-privilege scopes: `availability:read`, `event_types:read`, `scheduled_events:write`, `scheduled_events:read` (for reconciliation), and `webhooks:write` if webhook subscriptions are created. Confirm each endpoint's required scope in the current Calendly API reference before deployment.
+
+### 9.3 Data model changes
+
+Add `calendar_integrations`:
+
+| Field | Type / rule | Description |
+|---|---|---|
+| `id` | UUID PK | Doxa integration ID |
+| `user_id` | FK -> `users.id`, NOT NULL | Doxa evaluator owner |
+| `provider` | enum/string, NOT NULL; `CALENDLY` | Provider |
+| `provider_user_uri` | text, NOT NULL | Calendly user URI |
+| `provider_organization_uri` | text, nullable | Calendly organization URI |
+| `access_token_encrypted` | text, NOT NULL | Encrypted access token |
+| `refresh_token_encrypted` | text, NOT NULL | Encrypted rotating refresh token |
+| `token_expires_at` | timestamptz, NOT NULL | Access-token expiry |
+| `scopes` | text[] | Granted scopes |
+| `status` | enum/string | `CONNECTED`, `REAUTH_REQUIRED`, `DISCONNECTED`, `ERROR` |
+| `created_at`, `updated_at` | timestamptz | Audit timestamps |
+
+Constraints: unique `(user_id, provider)` for one connection per provider per evaluator; index `user_id`, `status`, and `token_expires_at`. Do not store plaintext tokens.
+
+Extend existing `interviews` with nullable external-reference fields:
+- `calendar_provider` (`CALENDLY` or null)
+- `provider_event_uri`
+- `provider_invitee_uri`
+- `provider_cancel_url`
+- `provider_reschedule_url`
+- `provider_booking_status` (optional normalized mirror)
+
+These fields map a Doxa interview to its Calendly booking. They do not replace `interviews.status`, `start_at`, `end_at`, `application_id` or evaluator assignments. Do not create a second Doxa interview for one webhook event.
+
+Optional hardening: add `calendar_webhook_events` with provider event ID (unique), event type, received timestamp, processing status and minimal payload metadata to support idempotency and replay-safe processing. If the sprint cannot support this table, implement durable idempotency with an equivalent unique provider event key.
+
+### 9.4 Calendly API operations
+
+- Discover the connected user's event types using `GET /event_types` and retain the selected event type URI for each Doxa interview type/duration mapping.
+- Retrieve slots using `GET /event_type_available_times` with `event_type`, `start_time`, `end_time`; request windows must not exceed 31 days.
+- Optionally retrieve `GET /user_busy_times` for conflict visibility; requests must not exceed 7 days.
+- Book the selected slot using `POST /invitees` with event type URI, UTC start time and candidate invitee details.
+- Read scheduled event/invitee details for reconciliation using `scheduled_events:read`.
+- Create a user-scope webhook subscription for `invitee.created` and `invitee.canceled` for the connected evaluator. Do not assume an evaluator token can create organization-scope subscriptions; that requires an organization admin/owner.
+- Store Calendly `cancel_url` and `reschedule_url` returned for the invitee where available.
+
+### 9.5 Existing Doxa endpoints: reuse and extend
+
+Keep the existing endpoints and responsibilities:
+- `GET /api/v1/interviews`
+- `POST /api/v1/interviews`
+- `PATCH /api/v1/interviews/{id}/reschedule`
+- `POST /api/v1/evaluators/unavailability`
+- `GET /api/v1/availability/slots`
+- `POST /api/v1/ai-tools/scheduling/propose`
+- `POST /api/v1/ai-tools/scheduling/commit`
+- Candidate magic-link `GET`, `select-slot` and `request-reschedule` endpoints.
+
+Add:
+- `GET /api/v1/integrations/calendly/authorize`
+- `GET /api/v1/integrations/calendly/callback`
+- `GET /api/v1/integrations/calendly/status`
+- `DELETE /api/v1/integrations/calendly/connection`
+- `GET /api/v1/integrations/calendly/event-types` (connected evaluator's event types, sanitized)
+- `POST /api/v1/webhooks/calendly` (public callback protected by signature verification; no Doxa user JWT)
+
+Extend `GET /api/v1/availability/slots` to query Calendly availability for connected evaluators and intersect it with Doxa's own constraints. If no Calendly connection exists, use the existing Doxa availability mechanism as a fallback and clearly label the source.
+
+### 9.6 Slot calculation and booking consistency
+
+Backend is the only component allowed to call Calendly. For every requested time range:
+1. Resolve Doxa evaluator assignments and the mapped Calendly event type.
+2. Retrieve Calendly bookable times.
+3. Intersect them with Doxa's existing interviews, evaluator assignment/skills, Doxa unavailability and interview duration.
+4. Return only 3--5 anonymized candidate-facing slots; never return an evaluator's full calendar or provider tokens.
+5. Recheck the selected slot immediately before booking.
+6. Create the Calendly invitee, then persist the provider URIs and confirmed Doxa interview state transactionally as far as possible.
+7. Handle distributed failure: if Calendly booking succeeds but Doxa persistence fails, record/reconcile the orphan booking and attempt safe compensation (cancel provider booking when appropriate); do not report success until Doxa has a consistent record.
+8. Use a local booking-attempt ID/idempotency guard to prevent duplicate bookings from retries or double clicks.
+
+Calendly and PostgreSQL cannot participate in one shared ACID transaction. Implement explicit reconciliation and failure states rather than claiming an atomic cross-system transaction.
+
+### 9.7 Webhook processing
+
+`POST /api/v1/webhooks/calendly`:
+- Capture raw request bytes before JSON parsing.
+- Verify `Calendly-Webhook-Signature` using HMAC-SHA256 and the OAuth app's webhook signing key.
+- Reject invalid signatures.
+- Process `invitee.created` and `invitee.canceled` idempotently.
+- Map the provider event/invitee URI to an existing Doxa interview.
+- Update Doxa status and timestamps; notify Internal Evaluator, Recruiter and Candidate as appropriate.
+- Acknowledge promptly with 2xx after safely recording the event; process heavy work asynchronously.
+- Do not trust webhook payload fields as authorization instructions.
+- Support retries and out-of-order delivery; fetch the current provider resource when event ordering is uncertain.
+
+### 9.8 RBAC
+
+- Only `OPERATIONAL_EVALUATOR` can connect/disconnect their own Calendly account and view its connection status.
+- `INTERNAL_EVALUATOR` can request availability and coordinate interviews through Doxa, but cannot read or manage another evaluator's OAuth credentials.
+- `RECRUITER` remains read-only for interview progress.
+- `MANAGER`, `DRH` and `CANDIDATE` cannot connect an evaluator's Calendly account.
+- Candidate sees only anonymized Doxa-provided slots and their own interview details.
+- Agentic AI has no Calendly credentials and calls only Doxa Backend tools under the user's JWT.
+
+### 9.9 Failure and fallback behavior
+
+Handle disconnected/revoked accounts, expired tokens, missing scopes, Calendly rate limits (429), provider downtime/timeouts, unavailable event types, slot taken between read and booking, invalid webhook signatures, duplicate/out-of-order webhooks and provider/Doxa state mismatch.
+
+If Calendly is unavailable, do not fabricate slots. Use the existing Doxa availability mechanism only if it has trustworthy data; otherwise show that scheduling is temporarily unavailable and ask the Internal Evaluator to reconnect or retry.
+
+### 9.10 Definition of Done
+
+- [ ] OAuth connect/callback works in Calendly Sandbox with PKCE and state validation.
+- [ ] Tokens are encrypted and never exposed to FE/AI/logs.
+- [ ] Refresh token rotation overwrites the old refresh token on every successful refresh.
+- [ ] Evaluator event types are mapped to Doxa interview types/durations.
+- [ ] Availability is intersected with Doxa conflicts and RBAC before being returned.
+- [ ] Candidate sees 3--5 anonymized slots, not provider calendars.
+- [ ] A selected slot creates a Calendly invitee and a matching Doxa interview.
+- [ ] Duplicate clicks/webhook retries do not create duplicate interviews.
+- [ ] Webhook signatures are verified against raw request bytes.
+- [ ] Disconnect/revocation and provider outage have visible fallback/error states.
+- [ ] Existing scheduling still works for evaluators without Calendly, using explicitly configured Doxa availability.
+

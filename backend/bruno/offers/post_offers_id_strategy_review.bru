@@ -1,0 +1,17 @@
+meta {
+  name: Post Offers Id Strategy Review
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{baseUrl}}/api/v1/offers/{{offerId}}/strategy/review
+  body:json {
+{
+    "decision": "APPROVED"
+}
+  }
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

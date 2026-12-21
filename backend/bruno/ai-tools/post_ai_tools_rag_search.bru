@@ -1,0 +1,20 @@
+meta {
+  name: Post Ai Tools Rag Search
+  type: http
+  seq: 48
+}
+
+post {
+  url: {{baseUrl}}/api/v1/ai-tools/rag/search
+  body:json {
+{
+    "query_embedding": [
+        0.0
+    ],
+    "top_k": 5
+}
+  }
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

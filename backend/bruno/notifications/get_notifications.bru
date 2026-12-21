@@ -1,0 +1,17 @@
+meta {
+  name: Get Notifications
+  type: http
+  seq: 44
+}
+
+get {
+  url: {{baseUrl}}/api/v1/notifications
+  body: none
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}
+
+params:query {
+  unread_only: false
+}

@@ -1,0 +1,16 @@
+meta {
+  name: Post Candidate Magic Token Request Reschedule
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/v1/candidate/magic/{{magicToken}}/request-reschedule
+  body:json {
+{
+    "interview_id": "{{interviewId}}",
+    "constraint_text": "Replace with a valid test value"
+}
+  }
+  auth: none
+}

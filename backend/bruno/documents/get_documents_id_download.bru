@@ -1,0 +1,13 @@
+meta {
+  name: Get Documents Id Download
+  type: http
+  seq: 29
+}
+
+get {
+  url: {{baseUrl}}/api/v1/documents/{{documentId}}/download
+  body: none
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

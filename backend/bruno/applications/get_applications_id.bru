@@ -1,0 +1,13 @@
+meta {
+  name: Get Applications Id
+  type: http
+  seq: 25
+}
+
+get {
+  url: {{baseUrl}}/api/v1/applications/{{applicationId}}
+  body: none
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

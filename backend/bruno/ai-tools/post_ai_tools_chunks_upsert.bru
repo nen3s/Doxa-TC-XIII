@@ -1,0 +1,25 @@
+meta {
+  name: Post Ai Tools Chunks Upsert
+  type: http
+  seq: 47
+}
+
+post {
+  url: {{baseUrl}}/api/v1/ai-tools/chunks/upsert
+  body:json {
+{
+    "document_id": "{{documentId}}",
+    "chunks": [
+        {
+            "content": "Replace with a valid test value",
+            "embedding": [
+                0.0
+            ]
+        }
+    ]
+}
+  }
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

@@ -1,0 +1,13 @@
+meta {
+  name: List Calendly Event Types
+  type: http
+  seq: 57
+}
+
+get {
+  url: {{baseUrl}}/api/v1/integrations/calendly/event-types
+  body: none
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

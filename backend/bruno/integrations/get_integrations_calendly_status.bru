@@ -1,0 +1,13 @@
+meta {
+  name: Get Calendly Integration Status
+  type: http
+  seq: 55
+}
+
+get {
+  url: {{baseUrl}}/api/v1/integrations/calendly/status
+  body: none
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

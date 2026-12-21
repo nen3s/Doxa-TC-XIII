@@ -1,0 +1,13 @@
+meta {
+  name: Get Requests Id
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/api/v1/requests/{{requestId}}
+  body: none
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

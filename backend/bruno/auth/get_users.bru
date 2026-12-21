@@ -1,0 +1,19 @@
+meta {
+  name: Get Users
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/api/v1/users
+  body: none
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}
+
+params:query {
+  role: MANAGER
+  skill: sample
+  department_id: {{departmentId}}
+}

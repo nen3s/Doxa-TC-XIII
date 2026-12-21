@@ -1,0 +1,17 @@
+meta {
+  name: Post Interviews Id Decline
+  type: http
+  seq: 34
+}
+
+post {
+  url: {{baseUrl}}/api/v1/interviews/{{interviewId}}/decline
+  body:json {
+{
+    "reason": "Replace with a valid test value"
+}
+  }
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

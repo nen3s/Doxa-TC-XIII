@@ -1,0 +1,24 @@
+meta {
+  name: Get Audit Logs
+  type: http
+  seq: 43
+}
+
+get {
+  url: {{baseUrl}}/api/v1/audit-logs
+  body: none
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}
+
+params:query {
+  offer_id: {{offerId}}
+  application_id: {{applicationId}}
+  actor_id: {{actorId}}
+  action: sample
+  from: 2030-01-02T00:00:00Z
+  to: 2030-01-16T00:00:00Z
+  page: 1
+  size: 50
+}

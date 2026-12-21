@@ -1,0 +1,17 @@
+meta {
+  name: Post Requests Id Review
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{baseUrl}}/api/v1/requests/{{requestId}}/review
+  body:json {
+{
+    "decision": "APPROVED"
+}
+  }
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}
