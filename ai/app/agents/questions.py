@@ -2,6 +2,7 @@
 import re
 from .. import llm
 from ..backend import backend
+from ..backend_client import BackendForbidden
 from ..prompt_registry import load_prompt
 from ..schemas import Questions
 
@@ -17,5 +18,9 @@ async def generate(user, interview_id: str) -> list[dict]:
               f"<cv>\n{anonymize(ctx['cv_text'])[:8000]}\n</cv>")
     result = await llm.structured(load_prompt("questions"), prompt, Questions)
     items = [q.model_dump() for q in result.questions]
-    await backend.save_questions(user, interview_id, items)
+    try:
+        await backend.save_questions(user, interview_id, items)
+    except BackendForbidden:
+        # Questions non persistées si l'utilisateur n'est pas évaluateur assigné.
+        pass
     return items

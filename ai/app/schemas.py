@@ -61,9 +61,18 @@ class Intent(BaseModel):
     intent: Literal["RESCHEDULE", "PLAN", "UNAVAILABLE", "QUESTIONS", "OTHER"]
     evaluator_id: str | None = None
     date_range: str | None = None
+    date_from: str | None = None
+    date_to: str | None = None
+    duration_min: int | None = None
     candidate_constraint: str | None = None
     interview_id: str | None = None
     offer_id: str | None = None
+    application_ids: list[str] | None = None
+    required_skills: list[str] | None = None
+    interview_type: str | None = None
+    location_or_link: str | None = None
+    candidate_instructions: str | None = None
+    reason: str | None = None
 
 
 class Question(BaseModel):

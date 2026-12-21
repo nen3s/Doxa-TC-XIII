@@ -10,7 +10,6 @@ class Settings(BaseSettings):
         env_file=(
             ROOT / ".env",
             ROOT / "ai" / ".env",
-            ROOT / "ai" / "doxa-ai-b" / ".env",
         ),
         env_file_encoding="utf-8",
         extra="ignore",

@@ -5,6 +5,7 @@ import httpx
 from fastapi import FastAPI, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from .agents import scheduling
+from .backend_client import BackendForbidden, BackendUnavailable
 from .config import settings
 from .graph import graph
 from .guard import current_user, User
@@ -86,6 +87,18 @@ async def chat(req: ChatRequest, user: User = Depends(current_user)):
                 "skill": SESSION_SKILLS.get(session_key),
             }
         )
+    except BackendForbidden as exc:
+        logger.warning("Backend denied AI chat request: %s", exc)
+        raise HTTPException(
+            status_code=403,
+            detail="Accès refusé par le Backend",
+        ) from exc
+    except BackendUnavailable as exc:
+        logger.exception("Backend unavailable during AI chat")
+        raise HTTPException(
+            status_code=503,
+            detail="Le Backend est temporairement indisponible",
+        ) from exc
     except httpx.HTTPError as exc:
         logger.exception("Backend request failed")
         raise HTTPException(
@@ -104,6 +117,10 @@ async def confirm(action_id: str, user: User = Depends(current_user)):
         raise HTTPException(409, "Cette action est déjà en cours de confirmation")
     except KeyError:
         raise HTTPException(404, "Action inconnue ou déjà traitée")
+    except BackendForbidden:
+        raise HTTPException(403, "Le Backend a refusé cette action")
+    except BackendUnavailable:
+        raise HTTPException(503, "Le Backend est temporairement indisponible")
     except httpx.HTTPError:
         raise HTTPException(502, "Le Backend n'a pas confirmé : vérifiez le planning avant de réessayer")
 

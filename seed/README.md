@@ -8,8 +8,7 @@ L'ingestion en mode dry-run ne fait aucun appel réseau. Les pages sont conserv�
 python seed\ingest_chunks.py --input-dir seed\raw
 ```
 
-L'upload réel exige un mapping complet (`cv_file`, `application_id`, `offer_id`) et un JWT
-utilisateur dans `INGEST_JWT`. Ne l'exécutez qu'après validation du contrat Backend :
+L'upload réel exige un mapping complet (`cv_file`, `document_id` — UUID du document côté Backend, `application_id` et `offer_id` optionnels) et un JWT utilisateur dans `INGEST_JWT`. Les chunks d'un même document sont envoyés en un seul appel (le Backend remplace les chunks du document).
 
 ```powershell
 python seed\ingest_chunks.py --send --input-dir seed\raw --mapping seed\mapping.csv

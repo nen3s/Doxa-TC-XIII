@@ -1,5 +1,7 @@
 """Orchestrateur LangGraph : comprendre -> vérifier les droits -> agent."""
+from datetime import UTC, datetime
 from typing import TypedDict
+
 from langgraph.graph import StateGraph, START, END
 from . import llm, guard
 from .agents import grill_me, scheduling, questions
@@ -16,9 +18,11 @@ class State(TypedDict, total=False):
     action: object
 
 async def understand(state: State):
+    today = datetime.now(UTC).strftime("%A %d %B %Y %H:%M UTC")
+    prompt_input = f"Date et heure actuelles : {today}\n" + "\n".join(state["history"])
     intent = await llm.structured(
         load_prompt("orchestrator"),
-        "\n".join(state["history"]),
+        prompt_input,
         Intent,
     )
     intent.offer_id = intent.offer_id or state.get("offer_id")

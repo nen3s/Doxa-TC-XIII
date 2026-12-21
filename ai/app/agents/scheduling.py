@@ -20,13 +20,21 @@ class ActionInProgress(Exception):
 class Choice(BaseModel):
     slot_ids: list[str]
 
+def _has_period(intent) -> bool:
+    return bool(intent.date_range or (intent.date_from and intent.date_to))
+
 async def propose(user, intent) -> tuple[str, ProposedAction | None]:
-    if intent.intent in ("RESCHEDULE", "UNAVAILABLE") and not (intent.evaluator_id and intent.date_range):
-        return "Quel évaluateur est concerné, et sur quelle période ?", None
-    if intent.intent == "PLAN" and not intent.offer_id:
+    if intent.intent in ("RESCHEDULE", "UNAVAILABLE") and not _has_period(intent):
+        return "Sur quelle période porte la demande ?", None
+    if intent.intent == "PLAN" and not (intent.offer_id or intent.application_ids):
         return "Pour quelle offre faut-il planifier les entretiens ?", None
     params = intent.model_dump(exclude_none=True)
-    slots = (await backend.propose(user, params)).get("slots", [])
+    if intent.intent == "UNAVAILABLE" and not params.get("evaluator_id"):
+        params["evaluator_id"] = user.id
+    proposal = await backend.propose(user, params)
+    if proposal.get("clarification"):
+        return proposal["clarification"], None
+    slots = proposal.get("slots", [])
     if slots and intent.candidate_constraint:
         choice = await llm.structured(
             load_prompt("scheduling_slot_filter"),
@@ -34,13 +42,22 @@ async def propose(user, intent) -> tuple[str, ProposedAction | None]:
         slots = [s for s in slots if s["id"] in choice.slot_ids]
     if not slots:
         return "Aucun créneau compatible n'a été trouvé.", None
+    payload = {"request": params, "slots": slots}
+    commit = proposal.get("commit")
+    if commit:
+        selected_ids = {s["id"] for s in slots}
+        kept = [p for p in commit.get("proposals", []) if p.get("application_id") in selected_ids]
+        if kept:
+            payload["commit"] = {**commit, "proposals": kept}
+    if proposal.get("unavailability"):
+        payload["unavailability"] = proposal["unavailability"]
     action = ProposedAction(
         action_id=f"act-{uuid.uuid4().hex[:8]}",
         type={"PLAN": "PLAN_INTERVIEWS", "RESCHEDULE": "RESCHEDULE_INTERVIEWS",
               "UNAVAILABLE": "REPORT_UNAVAILABILITY"}[intent.intent],
         summary=f"{len(slots)} créneau(x) proposé(s)",
         diff_rows=[{k: s.get(k) for k in ("label", "before", "after")} for s in slots],
-        payload={"request": params, "slots": slots})
+        payload=payload)
     PENDING[action.action_id] = {"owner": user.id, "action": action}
     return "Voici la proposition. Rien n'est modifié tant que vous n'avez pas confirmé.", action
 

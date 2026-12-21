@@ -12,13 +12,28 @@ from seed import ingest_chunks
 def test_mapping_requires_scope_and_maps_by_filename(tmp_path):
     mapping_file = tmp_path / "mapping.csv"
     mapping_file.write_text(
-        "cv_file,application_id,offer_id\nCV-1.pdf,app-1,offer-1\n",
+        "cv_file,document_id,application_id,offer_id\nCV-1.pdf,doc-1,app-1,offer-1\n",
         encoding="utf-8",
     )
 
     assert ingest_chunks.parse_mapping(mapping_file) == {
-        "CV-1.pdf": {"application_id": "app-1", "offer_id": "offer-1"}
+        "CV-1.pdf": {
+            "document_id": "doc-1",
+            "application_id": "app-1",
+            "offer_id": "offer-1",
+        }
     }
+
+
+def test_mapping_requires_document_id(tmp_path):
+    mapping_file = tmp_path / "mapping.csv"
+    mapping_file.write_text(
+        "cv_file,application_id,offer_id\nCV-1.pdf,app-1,offer-1\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="document_id"):
+        ingest_chunks.parse_mapping(mapping_file)
 
 
 def test_upload_requires_complete_mapping_before_chunking(tmp_path, monkeypatch):
@@ -28,7 +43,7 @@ def test_upload_requires_complete_mapping_before_chunking(tmp_path, monkeypatch)
         raise AssertionError("Should validate the mapping before reading a CV")
 
     monkeypatch.setattr(ingest_chunks, "chunk_pdf", unexpected_chunking)
-    with pytest.raises(ValueError, match="mapping application_id/offer_id manquant"):
+    with pytest.raises(ValueError, match="mapping document_id manquant"):
         ingest_chunks.build_payloads(tmp_path, require_mapping=True)
 
 
@@ -48,10 +63,17 @@ def test_build_payloads_applies_mapping(tmp_path, monkeypatch):
 
     payloads = ingest_chunks.build_payloads(
         tmp_path,
-        mapping={"CV-1.pdf": {"application_id": "app-1", "offer_id": "offer-1"}},
+        mapping={
+            "CV-1.pdf": {
+                "document_id": "doc-uuid-1",
+                "application_id": "app-1",
+                "offer_id": "offer-1",
+            }
+        },
         require_mapping=True,
     )
 
+    assert payloads[0]["document_id"] == "doc-uuid-1"
     assert payloads[0]["application_id"] == "app-1"
     assert payloads[0]["offer_id"] == "offer-1"
 
@@ -60,11 +82,11 @@ def test_upload_batches_awaits_requests_and_closes_client(monkeypatch):
     class FakeClient:
         def __init__(self, token):
             self.token = token
-            self.batches = []
+            self.calls = []
             self.closed = False
 
-        async def chunks_upsert(self, batch):
-            self.batches.append(batch)
+        async def chunks_upsert(self, document_id, chunks):
+            self.calls.append((document_id, chunks))
 
         async def close(self):
             self.closed = True
@@ -77,14 +99,16 @@ def test_upload_batches_awaits_requests_and_closes_client(monkeypatch):
         return client
 
     monkeypatch.setattr(ingest_chunks, "BackendClient", make_client)
-    payloads = [{"chunk_index": index} for index in range(ingest_chunks.BATCH_SIZE + 1)]
+    payloads = [
+        {"document_id": "doc-1", "chunk_index": index} for index in range(2)
+    ] + [{"document_id": "doc-2", "chunk_index": 0}]
 
     uploaded = asyncio.run(ingest_chunks.upload_batches(payloads, "test-jwt"))
 
     assert uploaded == len(payloads)
-    assert [len(batch) for batch in clients[0].batches] == [
-        ingest_chunks.BATCH_SIZE,
-        1,
+    assert [(doc_id, len(chunks)) for doc_id, chunks in clients[0].calls] == [
+        ("doc-1", 2),
+        ("doc-2", 1),
     ]
     assert clients[0].closed
 
@@ -94,7 +118,7 @@ def test_upload_batches_closes_client_when_backend_fails(monkeypatch):
         def __init__(self, token):
             self.closed = False
 
-        async def chunks_upsert(self, batch):
+        async def chunks_upsert(self, document_id, chunks):
             raise RuntimeError("simulated failure")
 
         async def close(self):
@@ -110,8 +134,17 @@ def test_upload_batches_closes_client_when_backend_fails(monkeypatch):
     monkeypatch.setattr(ingest_chunks, "BackendClient", make_client)
 
     with pytest.raises(RuntimeError, match="simulated failure"):
-        asyncio.run(ingest_chunks.upload_batches([{"text": "test"}], "test-jwt"))
+        asyncio.run(
+            ingest_chunks.upload_batches(
+                [{"document_id": "doc-1", "text": "test"}], "test-jwt"
+            )
+        )
     assert clients[0].closed
+
+
+def test_upload_batches_rejects_chunk_without_document_id():
+    with pytest.raises(ValueError, match="document_id"):
+        asyncio.run(ingest_chunks.upload_batches([{"text": "test"}], "test-jwt"))
 
 
 def test_dry_run_batches_payloads_without_network(tmp_path):
@@ -158,11 +191,18 @@ def test_docx_chunker_extracts_sections_without_fabricating_page_numbers(tmp_pat
 
     payloads = ingest_chunks.build_payloads(
         tmp_path,
-        mapping={"synthetic.docx": {"application_id": "app-1", "offer_id": "offer-1"}},
+        mapping={
+            "synthetic.docx": {
+                "document_id": "doc-uuid-1",
+                "application_id": "app-1",
+                "offer_id": "offer-1",
+            }
+        },
         require_mapping=True,
     )
 
     assert payloads
+    assert payloads[0]["document_id"] == "doc-uuid-1"
     assert payloads[0]["section"] == "EXPERIENCE"
     assert payloads[0]["page"] is None
     assert "Power BI" in payloads[0]["text"]

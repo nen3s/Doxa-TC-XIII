@@ -49,27 +49,28 @@ def to_payload(chunk: Any, application_id: str | None, offer_id: str | None) -> 
 
 
 def parse_mapping(mapping_path: Path) -> dict[str, dict[str, str]]:
-    """Load CSV rows keyed by CV filename; IDs must be present for every mapped row."""
+    """Load CSV rows keyed by CV filename; the Backend document UUID is required."""
     if not mapping_path.is_file():
         raise FileNotFoundError(f"Fichier de mapping introuvable : {mapping_path}")
 
     mapping: dict[str, dict[str, str]] = {}
     with mapping_path.open("r", encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
-        if not reader.fieldnames or not {"application_id", "offer_id"}.issubset(reader.fieldnames):
-            raise ValueError("Le mapping doit contenir application_id et offer_id")
+        if not reader.fieldnames or "document_id" not in reader.fieldnames:
+            raise ValueError("Le mapping doit contenir document_id (UUID du document Backend)")
         for row in reader:
             filename = (row.get("cv_file") or row.get("filename") or "").strip()
-            application_id = (row.get("application_id") or "").strip()
-            offer_id = (row.get("offer_id") or "").strip()
-            if not filename or not application_id or not offer_id:
-                raise ValueError("Chaque ligne du mapping doit définir le CV, application_id et offer_id")
+            document_id = (row.get("document_id") or "").strip()
+            if not filename or not document_id:
+                raise ValueError("Chaque ligne du mapping doit définir le CV et document_id")
             if filename in mapping:
                 raise ValueError(f"CV présent plusieurs fois dans le mapping : {filename}")
-            mapping[filename] = {
-                "application_id": application_id,
-                "offer_id": offer_id,
-            }
+            entry = {"document_id": document_id}
+            for optional in ("application_id", "offer_id"):
+                value = (row.get(optional) or "").strip()
+                if value:
+                    entry[optional] = value
+            mapping[filename] = entry
     return mapping
 
 
@@ -102,12 +103,11 @@ def build_payloads(
         unmapped = [
             path.name
             for path in files
-            if not mapping.get(path.name, {}).get("application_id")
-            or not mapping.get(path.name, {}).get("offer_id")
+            if not mapping.get(path.name, {}).get("document_id")
         ]
         if unmapped:
             raise ValueError(
-                "Upload refusé : mapping application_id/offer_id manquant pour "
+                "Upload refusé : mapping document_id manquant pour "
                 + ", ".join(unmapped[:10])
             )
 
@@ -116,13 +116,14 @@ def build_payloads(
         row = mapping.get(path.name, {})
         chunker = chunk_pdf if path.suffix.casefold() == ".pdf" else chunk_docx
         for chunk in chunker(path):
-            payloads.append(
-                to_payload(
-                    chunk,
-                    application_id=row.get("application_id"),
-                    offer_id=row.get("offer_id"),
-                )
+            payload = to_payload(
+                chunk,
+                application_id=row.get("application_id"),
+                offer_id=row.get("offer_id"),
             )
+            if row.get("document_id"):
+                payload["document_id"] = row["document_id"]
+            payloads.append(payload)
     if not payloads:
         raise ValueError("Aucun chunk exploitable n'a été extrait des PDF")
     return payloads
@@ -147,10 +148,25 @@ def write_dry_run(
 
 
 async def upload_batches(payloads: list[dict[str, Any]], token: str) -> int:
+    """Upload all chunks of each Backend document in a single upsert call.
+
+    Le Backend remplace les chunks existants du document à chaque appel :
+    regrouper par document_id évite d'effacer un lot précédent.
+    """
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for payload in payloads:
+        document_id = str(payload.get("document_id") or "").strip()
+        if not document_id:
+            raise ValueError("Chaque chunk doit avoir un document_id Backend")
+        grouped.setdefault(document_id, []).append(payload)
     client = BackendClient(token=token)
     try:
-        for start in range(0, len(payloads), BATCH_SIZE):
-            await client.chunks_upsert(payloads[start : start + BATCH_SIZE])
+        for document_id, chunks in grouped.items():
+            if len(chunks) > 500:
+                raise ValueError(
+                    f"Trop de chunks pour le document {document_id} (max 500 par appel)"
+                )
+            await client.chunks_upsert(document_id, chunks)
     finally:
         await client.close()
     return len(payloads)

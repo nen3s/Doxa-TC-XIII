@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 import httpx
 import pytest
 
-from ai.app.llm import embed, chat_json
+from ai.app.llm import embed, chat_json, LOCAL_EMBEDDING_MODEL
 from ai.app.exceptions import LLMError, EmbeddingDimensionError
 from ai.app.config import settings
 
@@ -142,3 +142,30 @@ def test_embed_dimension_error_message_format():
         msg = str(e)
         assert "100" in msg
         assert "1536" in msg
+
+
+def test_local_hash_embeddings_are_deterministic_and_semantic_lexical():
+    old_model = settings.embedding_model
+    settings.embedding_model = LOCAL_EMBEDDING_MODEL
+    try:
+        first = embed(["Power BI et SQL", "Gestion de projet"], input_type="passage")
+        second = embed(["Power BI et SQL", "Gestion de projet"], input_type="query")
+        assert first == second
+        assert all(len(vector) == settings.embedding_dim for vector in first)
+        overlap = sum(a * b for a, b in zip(first[0], first[1]))
+        similar = embed(["Power BI et SQL"], input_type="query")[0]
+        same = sum(a * b for a, b in zip(first[0], similar))
+        assert same > overlap
+    finally:
+        settings.embedding_model = old_model
+
+
+def test_local_hash_embeddings_empty_text():
+    old_model = settings.embedding_model
+    settings.embedding_model = LOCAL_EMBEDDING_MODEL
+    try:
+        vector = embed([""], input_type="query")[0]
+        assert len(vector) == settings.embedding_dim
+        assert sum(v * v for v in vector) == 1.0
+    finally:
+        settings.embedding_model = old_model

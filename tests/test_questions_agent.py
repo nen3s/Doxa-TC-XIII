@@ -1,6 +1,7 @@
 import asyncio
 
 from ai.app.agents import questions
+from ai.app.backend_client import BackendForbidden
 from ai.app.schemas import Questions
 
 
@@ -49,3 +50,30 @@ def test_question_generation_uses_assigned_skills_and_saves_structured_output(mo
     assert "+33 6 12 34 56 78" not in seen["user"]
     assert saved[0][0] == "interview-1"
     assert saved[0][1] == result
+
+
+def test_question_generation_returns_items_when_persistence_forbidden(monkeypatch):
+    async def interview_context(user, interview_id):
+        return {
+            "cv_text": "Expérience SQL.",
+            "skills": ["SQL"],
+            "grid": {"version": "v1.0", "requirements": ["SQL"]},
+        }
+
+    async def structured(system, user, model):
+        return model(questions=[
+            {"competence": "SQL", "question": f"Question {index}", "a_observer": "Rigueur"}
+            for index in range(5)
+        ])
+
+    async def save_questions(user, interview_id, items):
+        raise BackendForbidden()
+
+    monkeypatch.setattr(questions.backend, "interview_context", interview_context)
+    monkeypatch.setattr(questions.backend, "save_questions", save_questions)
+    monkeypatch.setattr(questions.llm, "structured", structured)
+
+    result = asyncio.run(questions.generate(user=object(), interview_id="interview-1"))
+
+    assert len(result) == 5
+    assert result[0]["competence"] == "SQL"

@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import hashlib
 import json
+import math
 import re
 import time
+import unicodedata
 from typing import Any
 
 import httpx
@@ -57,11 +60,49 @@ def _extract_json(response_text: str) -> Any:
     raise LLMError(f"Impossible d'extraire du JSON de la réponse : {response_text[:100]!r}")
 
 
+LOCAL_EMBEDDING_MODEL = "local-hash"
+
+
+def _local_embed(texts: list[str], dim: int) -> list[list[float]]:
+    """Embedding lexical déterministe (mots, bigrammes, n-grammes de caractères)."""
+    if dim <= 0:
+        raise LLMError("embedding_dim doit être strictement positif")
+    vectors: list[list[float]] = []
+    for text in texts:
+        normalized = unicodedata.normalize("NFKD", text.lower())
+        normalized = "".join(c for c in normalized if not unicodedata.combining(c))
+        words = re.findall(r"[a-z0-9]+", normalized)
+        features: dict[str, float] = {}
+        for word in words:
+            features[word] = features.get(word, 0.0) + 1.0
+            for i in range(max(0, len(word) - 3)):
+                gram = f"cg:{word[i:i + 4]}"
+                features[gram] = features.get(gram, 0.0) + 0.25
+        for left, right in zip(words, words[1:]):
+            bigram = f"bg:{left}_{right}"
+            features[bigram] = features.get(bigram, 0.0) + 0.5
+        vector = [0.0] * dim
+        if features:
+            for feature, weight in features.items():
+                digest = hashlib.sha256(feature.encode("utf-8")).digest()
+                index = int.from_bytes(digest[:4], "big") % dim
+                sign = 1.0 if digest[4] & 1 else -1.0
+                vector[index] += sign * weight
+            norm = math.sqrt(sum(value * value for value in vector))
+            if norm:
+                vector = [round(value / norm, 8) for value in vector]
+        else:
+            digest = hashlib.sha256(text.encode("utf-8")).digest()
+            vector[int.from_bytes(digest[:4], "big") % dim] = 1.0
+        vectors.append(vector)
+    return vectors
+
+
 def embed(texts: list[str], input_type: str = "passage") -> list[list[float]]:
-    """Génère des embeddings via le fournisseur LLM (NVIDIA API compatible OpenAI).
+    """Génère des embeddings via le fournisseur LLM ou le fallback lexical local.
 
     POST {llm_base_url}/embeddings
-    Corps : { model, input_type, inputs: texts }
+    Corps : { model, input_type, input: texts }
     Vérifie que chaque vecteur a la dimension attendue.
     """
     base_url = settings.llm_base_url
@@ -69,6 +110,9 @@ def embed(texts: list[str], input_type: str = "passage") -> list[list[float]]:
 
     if not model:
         raise LLMError("Paramètre embedding_model manquant dans les settings")
+
+    if model.strip().lower() == LOCAL_EMBEDDING_MODEL:
+        return _local_embed(texts, settings.embedding_dim)
 
     url = f"{base_url.rstrip('/')}/embeddings"
     payload = {"model": model, "input_type": input_type, "input": texts}
