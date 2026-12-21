@@ -54,7 +54,7 @@ const NAV_BY_ROLE: Record<Exclude<Role, "CANDIDATE">, ShellNavItem[]> = {
   ],
   INTERNAL_EVALUATOR: [
     { key: "calendar", label: "Calendrier entretiens", icon: Calendar },
-    { key: "schedule", label: "Matrice compétences", icon: Grid },
+    { key: "matrix", label: "Matrice compétences", icon: Grid },
     { key: "complements", label: "Compléments demandés", icon: FileText },
   ],
   OPERATIONAL_EVALUATOR: [
