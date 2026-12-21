@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.enums import ApplicationStatus, InterviewStatus, OfferStatus
+from app.core.enums import ApplicationStatus, CalendarProvider, InterviewStatus, OfferStatus
 from app.core.errors import AppError, ErrorCode
 from app.core.security import get_magic_context
 from app.db.session import get_session
@@ -14,6 +14,12 @@ from app.models.tables import Application, Candidate, Document, Evaluation, Inte
 from app.schemas import application as ap
 from app.schemas.common import Slot
 from app.services.audit import write_audit_log
+from app.services.calendly import (
+    cancel_provider_event,
+    create_invitee_booking,
+    get_connected_integration,
+    list_event_types,
+)
 from app.services.notifications import create_notification, send_candidate_email
 
 router = APIRouter(tags=["candidate"])
@@ -125,6 +131,35 @@ async def magic_select_slot(
     iv.status = InterviewStatus.CONFIRMED
     application.status = ApplicationStatus.INTERVIEW_SCHEDULED
 
+    # Sync booking to Calendly if an assigned evaluator has a connected integration
+    booked_integ = None
+    booked_event_uri = None
+    for eid in eval_ids:
+        integ = await get_connected_integration(db, eid)
+        if not integ:
+            continue
+        event_types = await list_event_types(db, integ)
+        active_et = next((et for et in event_types if et.get("active")), None)
+        if not active_et:
+            continue
+        resource = await create_invitee_booking(
+            db,
+            integ,
+            active_et["uri"],
+            start_at,
+            candidate.full_name,
+            candidate.email,
+        )
+        booked_integ = integ
+        booked_event_uri = resource.get("event")
+        iv.calendar_provider = CalendarProvider.CALENDLY
+        iv.provider_event_uri = booked_event_uri
+        iv.provider_invitee_uri = resource.get("uri")
+        iv.provider_cancel_url = resource.get("cancel_url")
+        iv.provider_reschedule_url = resource.get("reschedule_url")
+        iv.provider_booking_status = resource.get("status") or "active"
+        break
+
     for eid in eval_ids:
         await create_notification(
             db,
@@ -155,7 +190,16 @@ async def magic_select_slot(
         application_id=application.id,
         meta={"slot_id": payload.slot_id, "start_at": start_at.isoformat()},
     )
-    await db.commit()
+    try:
+        await db.commit()
+    except Exception as exc:
+        await db.rollback()
+        if booked_integ and booked_event_uri:
+            try:
+                await cancel_provider_event(db, booked_integ, booked_event_uri, "Doxa persistence rollback")
+            except AppError:
+                pass
+        raise AppError(ErrorCode.CONFLICT, "Failed to persist interview booking") from exc
     await db.refresh(iv)
 
     send_candidate_email(

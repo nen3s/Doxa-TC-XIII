@@ -7,6 +7,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.enums import CalendarIntegrationStatus, CalendarProvider, InterviewStatus, Role
 from app.core.errors import AppError, ErrorCode
 from app.core.security import encrypt_secret, require_roles
@@ -85,6 +86,17 @@ async def calendly_callback(
     )
     await db.commit()
     await db.refresh(integ)
+
+    # Best-effort user-scope webhook subscription (requires https:// callback URL)
+    redirect_uri = get_settings().calendly_redirect_uri
+    if redirect_uri.startswith("https://"):
+        webhook_url = redirect_uri.split("/api/v1/")[0] + "/api/v1/webhooks/calendly"
+        try:
+            await cal_svc.ensure_user_webhook_subscription(db, integ, webhook_url)
+            await db.commit()
+        except AppError:
+            pass
+
     return integ
 
 

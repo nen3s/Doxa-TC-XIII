@@ -1,0 +1,13 @@
+meta {
+  name: List Application Evaluations
+  type: http
+  seq: 60
+}
+
+get {
+  url: {{baseUrl}}/api/v1/applications/{{applicationId}}/evaluations
+  body: none
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

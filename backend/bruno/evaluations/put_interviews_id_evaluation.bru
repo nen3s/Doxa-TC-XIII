@@ -1,0 +1,26 @@
+meta {
+  name: Upsert Interview Evaluation
+  type: http
+  seq: 62
+}
+
+put {
+  url: {{baseUrl}}/api/v1/interviews/{{interviewId}}/evaluation
+  body:json {
+{
+    "scores": [
+        {
+            "criterion_id": "{{criterionId}}",
+            "score": 0.0,
+            "comment": "Replace with a test comment"
+        }
+    ],
+    "overall_comment": "Replace with a test evaluation",
+    "recommendation": "MAYBE",
+    "submit": false
+}
+  }
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}
