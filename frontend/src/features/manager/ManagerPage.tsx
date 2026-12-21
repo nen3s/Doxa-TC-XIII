@@ -2,14 +2,28 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertCircle, CheckCircle2, Plus, Sparkles, Trash2 } from "lucide-react";
+import {
+  CheckCircle2,
+  Clock,
+  HelpCircle,
+  Plus,
+  Sparkles,
+  Trash2,
+  TrendingUp,
+} from "lucide-react";
 import { z } from "zod";
-import type { CriterionCategory, FinalVote, ManagerStance, RequestReason, RequestStatus } from "@/api/enums";
+import type {
+  CriterionCategory,
+  FinalVote,
+  ManagerStance,
+  RequestReason,
+  RequestStatus,
+} from "@/api/enums";
 import { createRequest, listRequests, updateRequest } from "@/api/requests";
 import type { RecruitmentRequest } from "@/api/types";
 import { AppShell } from "@/components/AppShell";
-import { DataTable, type Column } from "@/components/DataTable";
 import { ScoreCard } from "@/components/ScoreCard";
+import { EmptyState, ErrorState, LoadingState } from "@/components/StateViews";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Stepper9 } from "@/components/Stepper9";
 import { Badge } from "@/components/ui/badge";
@@ -50,13 +64,13 @@ type RequestFormValues = z.infer<typeof requestSchema>;
 const REQUEST_STEP: Record<RequestStatus, number> = {
   DRAFT: 1,
   SUBMITTED: 2,
-  NEEDS_CLARIFICATION: 1,
-  APPROVED: 3,
+  NEEDS_CLARIFICATION: 2,
+  APPROVED: 9,
   REFUSED: 2,
 };
 
 const REASON_LABELS: Record<RequestReason, string> = {
-  DEPARTURE: "Départ / Remplacement",
+  DEPARTURE: "Départ",
   CREATION: "Création de poste",
   WORKLOAD: "Hausse d'activité",
 };
@@ -105,7 +119,7 @@ export function ManagerPage() {
     resolver: zodResolver(requestSchema),
     defaultValues: {
       title: "",
-      department: "Direction Technique",
+      department: "Direction Ingénierie",
       reason: "CREATION",
       reasonContext: "",
       locationsText: "Alger",
@@ -177,7 +191,7 @@ export function ManagerPage() {
     setAiPreview(null);
     form.reset({
       title: "",
-      department: "Direction Technique",
+      department: "Direction Ingénierie",
       reason: "CREATION",
       reasonContext: "",
       locationsText: "Alger",
@@ -236,113 +250,31 @@ export function ManagerPage() {
     setAiPreview(null);
   }
 
+  function handleNavSelect(key: string) {
+    if (key === "form") {
+      openNewForm();
+    } else if (key === "dashboard" || key === "validation") {
+      setTab(key);
+    }
+  }
+
   const requests = requestsQuery.data?.items ?? [];
+  const clarificationReq = requests.find((r) => r.status === "NEEDS_CLARIFICATION");
   const clarificationCount = requests.filter((r) => r.status === "NEEDS_CLARIFICATION").length;
   const submittedCount = requests.filter((r) => r.status === "SUBMITTED").length;
   const approvedCount = requests.filter((r) => r.status === "APPROVED").length;
   const pendingFinalCount = finalists.filter((f) => f.managerVote === "PENDING").length;
 
-  const columns: Column<RecruitmentRequest>[] = [
-    {
-      key: "title",
-      header: "Poste",
-      sortable: true,
-      sortValue: (r) => r.title,
-      render: (r) => (
-        <div>
-          <p className="font-medium text-slate-900">{r.title}</p>
-          <p className="text-xs text-slate-500">
-            {r.department} · {r.locations.join(", ")} · {r.headcount} poste(s)
-          </p>
-        </div>
-      ),
-    },
-    {
-      key: "reason",
-      header: "Motif",
-      render: (r) => <span className="text-xs text-slate-600">{REASON_LABELS[r.reason]}</span>,
-    },
-    {
-      key: "status",
-      header: "Statut",
-      sortable: true,
-      sortValue: (r) => r.status,
-      render: (r) => <StatusBadge status={r.status} />,
-    },
-    {
-      key: "progress",
-      header: "Avancement (9 étapes)",
-      render: (r) => (
-        <div className="min-w-[200px]">
-          <Stepper9
-            compact
-            currentStep={REQUEST_STEP[r.status]}
-            state={
-              r.status === "NEEDS_CLARIFICATION"
-                ? "clarification"
-                : r.status === "REFUSED"
-                  ? "blocked"
-                  : "normal"
-            }
-          />
-        </div>
-      ),
-    },
-    {
-      key: "actions",
-      header: "Action",
-      render: (r) => (
-        <Button
-          type="button"
-          size="sm"
-          variant={r.status === "NEEDS_CLARIFICATION" ? "default" : "outline"}
-          onClick={(e) => {
-            e.stopPropagation();
-            openEditRequest(r);
-          }}
-        >
-          {r.status === "NEEDS_CLARIFICATION" ? "Compléter" : "Ouvrir"}
-        </Button>
-      ),
-    },
-  ];
-
   return (
-    <AppShell title="Espace Manager">
+    <AppShell
+      title="Espace Manager"
+      breadcrumbSection="Espace Manager"
+      activeNavKey={tab}
+      onNavSelect={handleNavSelect}
+    >
       <div className="space-y-6">
-        {/* Sub-navigation */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant={tab === "dashboard" ? "default" : "outline"}
-              size="sm"
-              onClick={() => setTab("dashboard")}
-            >
-              Mes demandes
-            </Button>
-            <Button
-              type="button"
-              variant={tab === "form" ? "default" : "outline"}
-              size="sm"
-              onClick={openNewForm}
-            >
-              <Plus className="mr-1 h-4 w-4" />
-              Exprimer un besoin
-            </Button>
-            <Button
-              type="button"
-              variant={tab === "validation" ? "default" : "outline"}
-              size="sm"
-              onClick={() => setTab("validation")}
-            >
-              Dossiers & Validation finale ({pendingFinalCount})
-            </Button>
-          </div>
-        </div>
-
         {feedbackBanner && (
-          <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900">
+          <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900">
             <span className="flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4" />
               {feedbackBanner}
@@ -358,63 +290,213 @@ export function ManagerPage() {
         )}
 
         {tab === "dashboard" && (
-          <>
-            {/* KPI cards */}
+          <div className="space-y-6">
+            {/* Header row matching Figma 129:4604 */}
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="space-y-1">
+                <p className="text-[11px] font-semibold tracking-widest text-[#1e5a6e] uppercase">
+                  ESPACE MANAGER · PILOTAGE
+                </p>
+                <h1 className="text-2xl font-semibold tracking-tight text-[#0d2b45]">
+                  Mes demandes
+                </h1>
+                <p className="text-sm text-[#5b6b7a]">
+                  Suivez l&apos;avancement de vos besoins en recrutement et répondez aux demandes de
+                  précisions de la DRH.
+                </p>
+              </div>
+              <Button
+                type="button"
+                onClick={openNewForm}
+                className="rounded-xl bg-[#1e5a6e] text-white hover:bg-[#164656]"
+              >
+                <Plus className="mr-1.5 h-4 w-4" />
+                Exprimer un besoin
+              </Button>
+            </div>
+
+            {/* Clarification banner */}
+            {clarificationReq && (
+              <div className="flex flex-col gap-3 rounded-2xl border border-[#f4d078] bg-[#fef7e0] p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <HelpCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#b45309]" />
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-semibold text-[#78350f]">
+                        Précisions demandées · {clarificationReq.title}
+                      </p>
+                      <span className="rounded-full border border-[#f4d078] bg-white/80 px-2 py-0.5 text-[11px] font-medium text-[#92400e]">
+                        Précisions demandées ≠ refusée
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#92400e]">
+                      Commentaire DRH : «{" "}
+                      {clarificationReq.drh_comment ?? "Merci de compléter votre besoin."} »
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => openEditRequest(clarificationReq)}
+                  className="shrink-0 rounded-lg bg-[#1e5a6e] text-white hover:bg-[#164656]"
+                >
+                  Compléter et renvoyer
+                </Button>
+              </div>
+            )}
+
+            {/* 4 KPI cards matching Figma */}
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Card className="border-amber-300 bg-amber-50/70">
-                <CardContent className="p-4">
-                  <p className="text-xs font-medium text-amber-800">À compléter (≠ refusée)</p>
-                  <p className="mt-1 text-2xl font-bold text-amber-950">{clarificationCount}</p>
+              <Card className="rounded-2xl border-[#f4d078] bg-[#fefaf0]">
+                <CardContent className="space-y-1 p-4">
+                  <div className="flex items-center justify-between text-xs font-medium text-[#92400e]">
+                    <span>À compléter</span>
+                    <HelpCircle className="h-4 w-4 text-[#d97706]" />
+                  </div>
+                  <p className="text-2xl font-bold text-[#0d2b45]">{clarificationCount}</p>
+                  <p className="text-[11px] text-[#92400e]">Action attendue de votre part</p>
                 </CardContent>
               </Card>
-              <Card>
-                <CardContent className="p-4">
-                  <p className="text-xs font-medium text-slate-500">En attente DRH</p>
-                  <p className="mt-1 text-2xl font-bold text-slate-900">{submittedCount}</p>
+
+              <Card className="rounded-2xl border-[#e2e8f0] bg-white">
+                <CardContent className="space-y-1 p-4">
+                  <div className="flex items-center justify-between text-xs font-medium text-[#5b6b7a]">
+                    <span>En attente DRH</span>
+                    <Clock className="h-4 w-4 text-[#1e5a6e]" />
+                  </div>
+                  <p className="text-2xl font-bold text-[#0d2b45]">{submittedCount}</p>
+                  <p className="text-[11px] text-[#5b6b7a]">Examen de la grille en cours</p>
                 </CardContent>
               </Card>
-              <Card>
-                <CardContent className="p-4">
-                  <p className="text-xs font-medium text-slate-500">En cours / Approuvées</p>
-                  <p className="mt-1 text-2xl font-bold text-slate-900">{approvedCount}</p>
+
+              <Card className="rounded-2xl border-[#e2e8f0] bg-white">
+                <CardContent className="space-y-1 p-4">
+                  <div className="flex items-center justify-between text-xs font-medium text-[#5b6b7a]">
+                    <span>En cours</span>
+                    <TrendingUp className="h-4 w-4 text-[#0d2b45]" />
+                  </div>
+                  <p className="text-2xl font-bold text-[#0d2b45]">{approvedCount}</p>
+                  <p className="text-[11px] text-[#5b6b7a]">Campagnes actives</p>
                 </CardContent>
               </Card>
-              <Card>
-                <CardContent className="p-4">
-                  <p className="text-xs font-medium text-slate-500">Validation finale requise</p>
-                  <p className="mt-1 text-2xl font-bold text-slate-900">{pendingFinalCount}</p>
+
+              <Card
+                onClick={() => setTab("validation")}
+                className="cursor-pointer rounded-2xl border-[#e2e8f0] bg-white transition-colors hover:border-[#1e5a6e]/40"
+              >
+                <CardContent className="space-y-1 p-4">
+                  <div className="flex items-center justify-between text-xs font-medium text-[#5b6b7a]">
+                    <span>Validation finale requise</span>
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                  </div>
+                  <p className="text-2xl font-bold text-[#0d2b45]">{pendingFinalCount}</p>
+                  <p className="text-[11px] font-medium text-[#1e5a6e]">
+                    Ouvrir la validation conjointe
+                  </p>
                 </CardContent>
               </Card>
             </div>
 
-            <DataTable
-              data={requests}
-              columns={columns}
-              rowKey={(r) => r.id}
-              searchPlaceholder="Rechercher un poste ou département..."
-              searchValue={(r) => `${r.title} ${r.department} ${r.locations.join(" ")}`}
-              isLoading={requestsQuery.isLoading}
-              emptyTitle="Aucune demande de recrutement"
-              emptyDescription="Cliquez sur « Exprimer un besoin » pour lancer un nouveau recrutement."
-              onRowClick={openEditRequest}
-            />
-          </>
+            {/* 9-step tracking list */}
+            <Card className="rounded-2xl border-[#e2e8f0] bg-white">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base font-semibold text-[#0d2b45]">
+                  Suivi des demandes (stepper 9 étapes)
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {requestsQuery.isLoading ? (
+                  <LoadingState />
+                ) : requestsQuery.isError ? (
+                  <ErrorState onRetry={() => requestsQuery.refetch()} />
+                ) : requests.length === 0 ? (
+                  <EmptyState
+                    title="Aucune demande de recrutement"
+                    description="Cliquez sur « Exprimer un besoin » pour lancer un nouveau recrutement."
+                  />
+                ) : (
+                  requests.map((req) => {
+                    const stepState =
+                      req.status === "NEEDS_CLARIFICATION"
+                        ? "clarification"
+                        : req.status === "REFUSED"
+                          ? "blocked"
+                          : "normal";
+                    return (
+                      <div
+                        key={req.id}
+                        className={`space-y-3 rounded-xl border p-4 ${
+                          req.status === "NEEDS_CLARIFICATION"
+                            ? "border-[#f4d078] bg-[#fefcf5]"
+                            : "border-[#e2e8f0] bg-white"
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-semibold text-[#0d2b45]">{req.title}</p>
+                            <p className="text-xs text-[#5b6b7a]">
+                              {REASON_LABELS[req.reason]} · {req.locations.join(" / ")} ·{" "}
+                              {req.headcount} poste(s)
+                              {req.target_date
+                                ? ` · Échéance : ${new Date(req.target_date).toLocaleDateString("fr-FR")}`
+                                : ""}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <StatusBadge status={req.status} />
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={req.status === "NEEDS_CLARIFICATION" ? "default" : "outline"}
+                              onClick={() => openEditRequest(req)}
+                              className={
+                                req.status === "NEEDS_CLARIFICATION"
+                                  ? "rounded-lg bg-[#1e5a6e] text-white hover:bg-[#164656]"
+                                  : "rounded-lg border-[#e2e8f0]"
+                              }
+                            >
+                              {req.status === "NEEDS_CLARIFICATION"
+                                ? "Compléter et renvoyer"
+                                : "Ouvrir"}
+                            </Button>
+                          </div>
+                        </div>
+
+                        <Stepper9 currentStep={REQUEST_STEP[req.status]} state={stepState} />
+                      </div>
+                    );
+                  })
+                )}
+              </CardContent>
+            </Card>
+          </div>
         )}
 
         {tab === "form" && (
-          <Card>
+          <Card className="rounded-2xl border-[#e2e8f0] bg-white">
             <CardHeader>
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <CardTitle>
+                  <p className="text-[11px] font-semibold tracking-widest text-[#1e5a6e] uppercase">
+                    ESPACE MANAGER · ÉTAPE 1
+                  </p>
+                  <CardTitle className="mt-0.5 text-xl text-[#0d2b45]">
                     {editingRequest ? `Modifier : ${editingRequest.title}` : "Exprimer un besoin"}
                   </CardTitle>
-                  <CardDescription>
-                    Distinguez les compétences indispensables des acquérables et proposez la grille (100 %).
+                  <CardDescription className="text-[#5b6b7a]">
+                    Distinguez les compétences indispensables des acquérables et proposez la grille
+                    (100 %).
                   </CardDescription>
                 </div>
-                <Button type="button" variant="outline" size="sm" onClick={handleAiHelp}>
-                  <Sparkles className="mr-1.5 h-4 w-4 text-indigo-600" />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleAiHelp}
+                  className="rounded-lg border-[#e2e8f0] text-[#1e5a6e]"
+                >
+                  <Sparkles className="mr-1.5 h-4 w-4" />
                   Aider à structurer ce besoin
                 </Button>
               </div>
@@ -422,20 +504,21 @@ export function ManagerPage() {
 
             <CardContent className="space-y-6">
               {editingRequest?.status === "NEEDS_CLARIFICATION" && (
-                <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+                <div className="rounded-xl border border-[#f4d078] bg-[#fef7e0] p-4 text-sm text-[#78350f]">
                   <p className="flex items-center gap-2 font-semibold">
-                    <AlertCircle className="h-4 w-4 text-amber-700" />
+                    <HelpCircle className="h-4 w-4 text-[#d97706]" />
                     Précisions demandées par la DRH (votre demande n&apos;est pas refusée)
                   </p>
-                  <p className="mt-1 text-xs text-amber-900">
-                    Commentaire DRH : {editingRequest.drh_comment ?? "Merci de compléter les informations."}
+                  <p className="mt-1 text-xs text-[#92400e]">
+                    Commentaire DRH :{" "}
+                    {editingRequest.drh_comment ?? "Merci de compléter les informations."}
                   </p>
                 </div>
               )}
 
               {aiPreview && (
-                <div className="space-y-2 rounded-lg border border-indigo-200 bg-indigo-50/70 p-4 text-xs">
-                  <p className="font-semibold text-indigo-950">
+                <div className="space-y-2 rounded-xl border border-[#1e5a6e]/25 bg-[#eef3f7] p-4 text-xs">
+                  <p className="font-semibold text-[#0d2b45]">
                     Suggestion IA (prévisualisation — cliquez Appliquer pour remplir le formulaire)
                   </p>
                   <p>
@@ -448,10 +531,20 @@ export function ManagerPage() {
                     <strong>Acquérables :</strong> {aiPreview.learnable}
                   </p>
                   <div className="flex gap-2 pt-1">
-                    <Button type="button" size="sm" onClick={applyAiPreview}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={applyAiPreview}
+                      className="bg-[#1e5a6e] text-white hover:bg-[#164656]"
+                    >
                       Appliquer
                     </Button>
-                    <Button type="button" size="sm" variant="ghost" onClick={() => setAiPreview(null)}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setAiPreview(null)}
+                    >
                       Ignorer
                     </Button>
                   </div>
@@ -467,14 +560,23 @@ export function ManagerPage() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <Label htmlFor="title">Intitulé du poste *</Label>
-                    <Input id="title" placeholder="Ex. Développeur Full-Stack" {...form.register("title")} />
+                    <Input
+                      id="title"
+                      placeholder="Ex. Développeur Full-Stack"
+                      className="rounded-xl bg-[#f7f9fb]"
+                      {...form.register("title")}
+                    />
                     {form.formState.errors.title && (
                       <p className="text-xs text-red-600">{form.formState.errors.title.message}</p>
                     )}
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="department">Département *</Label>
-                    <Input id="department" {...form.register("department")} />
+                    <Input
+                      id="department"
+                      className="rounded-xl bg-[#f7f9fb]"
+                      {...form.register("department")}
+                    />
                   </div>
                 </div>
 
@@ -484,7 +586,7 @@ export function ManagerPage() {
                     <select
                       id="reason"
                       {...form.register("reason")}
-                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                      className="flex h-10 w-full rounded-xl border border-[#e2e8f0] bg-[#f7f9fb] px-3 text-sm"
                     >
                       <option value="CREATION">Création de poste</option>
                       <option value="DEPARTURE">Départ / Remplacement</option>
@@ -497,12 +599,18 @@ export function ManagerPage() {
                       id="headcount"
                       type="number"
                       min={1}
+                      className="rounded-xl bg-[#f7f9fb]"
                       {...form.register("headcount", { valueAsNumber: true })}
                     />
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="target_date">Échéance souhaitée</Label>
-                    <Input id="target_date" type="date" {...form.register("target_date")} />
+                    <Input
+                      id="target_date"
+                      type="date"
+                      className="rounded-xl bg-[#f7f9fb]"
+                      {...form.register("target_date")}
+                    />
                   </div>
                 </div>
 
@@ -518,18 +626,29 @@ export function ManagerPage() {
                     <Input
                       id="reasonContext"
                       placeholder="Précision contextuelle..."
+                      className="rounded-xl bg-[#f7f9fb]"
                       {...form.register("reasonContext")}
                     />
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="locationsText">Lieu(x) (séparés par des virgules) *</Label>
-                    <Input id="locationsText" placeholder="Oran, Tlemcen" {...form.register("locationsText")} />
+                    <Input
+                      id="locationsText"
+                      placeholder="Oran, Tlemcen"
+                      className="rounded-xl bg-[#f7f9fb]"
+                      {...form.register("locationsText")}
+                    />
                   </div>
                 </div>
 
                 <div className="space-y-1.5">
                   <Label htmlFor="missions">Missions principales *</Label>
-                  <Textarea id="missions" rows={3} {...form.register("missions")} />
+                  <Textarea
+                    id="missions"
+                    rows={3}
+                    className="rounded-xl bg-[#f7f9fb]"
+                    {...form.register("missions")}
+                  />
                   {form.formState.errors.missions && (
                     <p className="text-xs text-red-600">{form.formState.errors.missions.message}</p>
                   )}
@@ -543,6 +662,7 @@ export function ManagerPage() {
                     <Input
                       id="mustHaveText"
                       placeholder="SQL, Power BI, Français"
+                      className="rounded-xl bg-[#f7f9fb]"
                       {...form.register("mustHaveText")}
                     />
                     {form.formState.errors.mustHaveText && (
@@ -558,19 +678,19 @@ export function ManagerPage() {
                     <Input
                       id="learnableText"
                       placeholder="CRM interne, Outil métier"
+                      className="rounded-xl bg-[#f7f9fb]"
                       {...form.register("learnableText")}
                     />
                   </div>
                 </div>
 
-                {/* Proposed Evaluation Grid */}
-                <div className="space-y-3 rounded-xl border bg-slate-50/70 p-4">
+                <div className="space-y-3 rounded-2xl border border-[#e2e8f0] bg-[#f7f9fb] p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <h3 className="text-sm font-semibold">
+                      <h3 className="text-sm font-semibold text-[#0d2b45]">
                         Proposition de grille d&apos;évaluation (sera figée par la DRH)
                       </h3>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-[#5b6b7a]">
                         La somme des pondérations doit être exactement de 100 %.
                       </p>
                     </div>
@@ -590,12 +710,12 @@ export function ManagerPage() {
                     {fields.map((field, index) => (
                       <div key={field.id} className="grid gap-2 sm:grid-cols-12">
                         <Input
-                          className="sm:col-span-5"
+                          className="bg-white sm:col-span-5"
                           placeholder="Critère"
                           {...form.register(`proposed_criteria.${index}.label`)}
                         />
                         <select
-                          className="h-9 rounded-md border border-input bg-background px-2 text-xs sm:col-span-3"
+                          className="h-9 rounded-md border border-[#e2e8f0] bg-white px-2 text-xs sm:col-span-3"
                           {...form.register(`proposed_criteria.${index}.category`)}
                         >
                           <option value="TECH">Technique</option>
@@ -607,7 +727,7 @@ export function ManagerPage() {
                           type="number"
                           min={1}
                           max={100}
-                          className="sm:col-span-2"
+                          className="bg-white sm:col-span-2"
                           placeholder="Poids %"
                           {...form.register(`proposed_criteria.${index}.weight`, {
                             valueAsNumber: true,
@@ -618,6 +738,7 @@ export function ManagerPage() {
                             type="number"
                             min={1}
                             max={100}
+                            className="bg-white"
                             placeholder="/20"
                             {...form.register(`proposed_criteria.${index}.max_score`, {
                               valueAsNumber: true,
@@ -652,6 +773,7 @@ export function ManagerPage() {
                     onClick={() =>
                       append({ label: "", category: "TECH", weight: 10, max_score: 20 })
                     }
+                    className="bg-white"
                   >
                     <Plus className="mr-1 h-3.5 w-3.5" />
                     Ajouter un critère
@@ -669,7 +791,11 @@ export function ManagerPage() {
                   >
                     Enregistrer brouillon
                   </Button>
-                  <Button type="submit" disabled={saveMutation.isPending}>
+                  <Button
+                    type="submit"
+                    disabled={saveMutation.isPending}
+                    className="rounded-xl bg-[#1e5a6e] text-white hover:bg-[#164656]"
+                  >
                     {editingRequest?.status === "NEEDS_CLARIFICATION"
                       ? "Compléter et renvoyer à la DRH"
                       : "Soumettre à la DRH"}
@@ -682,17 +808,34 @@ export function ManagerPage() {
 
         {tab === "validation" && (
           <div className="space-y-6">
-            <Card>
+            <div className="space-y-1">
+              <p className="text-[11px] font-semibold tracking-widest text-[#1e5a6e] uppercase">
+                ESPACE MANAGER · ÉTAPE 9
+              </p>
+              <h1 className="text-2xl font-semibold tracking-tight text-[#0d2b45]">
+                Dossiers & Validation finale
+              </h1>
+              <p className="text-sm text-[#5b6b7a]">
+                Votre accord seul ne clôture pas le recrutement : validation conjointe requise avec
+                la DRH.
+              </p>
+            </div>
+
+            <Card className="rounded-2xl border-[#e2e8f0] bg-white">
               <CardHeader>
-                <CardTitle className="text-base">Avis optionnel sur dossiers présélectionnés</CardTitle>
+                <CardTitle className="text-base">
+                  Avis optionnel sur dossiers présélectionnés
+                </CardTitle>
                 <CardDescription>
                   Lorsque le recruteur sollicite votre avis avant entretien.
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <p className="text-sm font-medium">Sarah Boudiaf — Analyste Données Bancaires</p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-sm font-medium text-[#0d2b45]">
+                    Sarah Boudiaf — Analyste Données Bancaires
+                  </p>
+                  <p className="text-xs text-[#5b6b7a]">
                     Présélectionnée par le recruteur · Sollicitation d&apos;avis Manager
                   </p>
                 </div>
@@ -704,6 +847,11 @@ export function ManagerPage() {
                       size="sm"
                       variant={opinionSent["sarah"] === stance ? "default" : "outline"}
                       onClick={() => setOpinionSent((prev) => ({ ...prev, sarah: stance }))}
+                      className={
+                        opinionSent["sarah"] === stance
+                          ? "bg-[#1e5a6e] text-white"
+                          : "border-[#e2e8f0]"
+                      }
                     >
                       {stance === "FAVORABLE"
                         ? "Favorable"
@@ -716,25 +864,25 @@ export function ManagerPage() {
               </CardContent>
             </Card>
 
-            <Card>
+            <Card className="rounded-2xl border-[#e2e8f0] bg-white">
               <CardHeader>
-                <CardTitle className="text-base">Double validation finale (Étape 9)</CardTitle>
-                <CardDescription className="text-amber-800">
-                  Votre accord seul ne clôture pas le recrutement : validation conjointe requise avec la DRH.
-                </CardDescription>
+                <CardTitle className="text-base">Double validation finale</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 {finalists.map((item) => (
-                  <div key={item.id} className="space-y-3 rounded-xl border p-4">
+                  <div
+                    key={item.id}
+                    className="space-y-3 rounded-xl border border-[#e2e8f0] p-4"
+                  >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <p className="font-semibold text-slate-900">{item.candidateName}</p>
-                        <p className="text-xs text-slate-500">{item.offerTitle}</p>
+                        <p className="font-semibold text-[#0d2b45]">{item.candidateName}</p>
+                        <p className="text-xs text-[#5b6b7a]">{item.offerTitle}</p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="text-xs text-slate-500">Vote DRH :</span>
+                        <span className="text-xs text-[#5b6b7a]">Vote DRH :</span>
                         <StatusBadge status={item.drhVote} />
-                        <span className="text-xs text-slate-500">Votre vote :</span>
+                        <span className="text-xs text-[#5b6b7a]">Votre vote :</span>
                         <StatusBadge status={item.managerVote} />
                       </div>
                     </div>
@@ -745,9 +893,12 @@ export function ManagerPage() {
                       <Button
                         type="button"
                         size="sm"
+                        className="bg-[#1e5a6e] text-white hover:bg-[#164656]"
                         onClick={() =>
                           setFinalists((prev) =>
-                            prev.map((f) => (f.id === item.id ? { ...f, managerVote: "APPROVE" } : f)),
+                            prev.map((f) =>
+                              f.id === item.id ? { ...f, managerVote: "APPROVE" } : f,
+                            ),
                           )
                         }
                       >
@@ -759,7 +910,9 @@ export function ManagerPage() {
                         variant="destructive"
                         onClick={() =>
                           setFinalists((prev) =>
-                            prev.map((f) => (f.id === item.id ? { ...f, managerVote: "REJECT" } : f)),
+                            prev.map((f) =>
+                              f.id === item.id ? { ...f, managerVote: "REJECT" } : f,
+                            ),
                           )
                         }
                       >
@@ -772,7 +925,9 @@ export function ManagerPage() {
                         onClick={() =>
                           setFinalists((prev) =>
                             prev.map((f) =>
-                              f.id === item.id ? { ...f, managerVote: "REQUEST_COMPLEMENT" } : f,
+                              f.id === item.id
+                                ? { ...f, managerVote: "REQUEST_COMPLEMENT" }
+                                : f,
                             ),
                           )
                         }
