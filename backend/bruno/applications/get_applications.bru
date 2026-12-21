@@ -1,0 +1,22 @@
+meta {
+  name: List Applications
+  type: http
+  seq: 59
+}
+
+get {
+  url: {{baseUrl}}/api/v1/applications
+  body: none
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}
+
+params:query {
+  status: RECEIVED
+  q: candidate
+  sort: created_at
+  order: desc
+  page: 1
+  size: 20
+}
