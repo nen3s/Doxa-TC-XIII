@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowRight, Eye, EyeOff, Lock, Mail } from "lucide-react";
+import { ArrowRight, ChevronDown, Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { DEMO_MODE } from "@/api/client";
@@ -26,6 +26,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [serverError, setServerError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [demoOpen, setDemoOpen] = useState(false);
 
   const {
     register,
@@ -63,60 +64,68 @@ export function LoginPage() {
             "radial-gradient(circle at 100% 100%, rgba(30, 90, 110, 0.45) 0%, rgba(30, 90, 110, 0) 65%)",
         }}
       >
-        <DoxaLogo size="lg" />
+        {/* Topographic contour lines spanning bottom-right */}
+        <TopographicLines className="pointer-events-none absolute right-0 bottom-12 left-0 h-56 w-full opacity-95" />
 
-        <div className="my-10 max-w-lg space-y-4">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-medium tracking-widest text-[#b7d4e6] uppercase">
+        <div className="relative z-10">
+          <DoxaLogo size="lg" />
+        </div>
+
+        <div className="relative z-10 my-12 max-w-[460px] space-y-5">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-medium tracking-[1.2px] text-[#b7d4e6] uppercase">
             <Lock className="h-3 w-3" />
             ESPACE INTERNE
           </div>
 
-          <h1 className="text-3xl leading-tight font-semibold tracking-tight text-white sm:text-4xl">
-            Le recrutement, de la demande à la décision.
+          <h1 className="text-[36px] leading-[1.12] font-semibold tracking-[-0.025em] text-white sm:text-[42px]">
+            Le recrutement,
+            <br />
+            de la demande
+            <br />
+            à la décision.
           </h1>
 
-          <p className="max-w-md text-sm leading-relaxed text-[#b7d4e6]/90">
+          <p className="max-w-sm text-[14px] leading-[22px] text-[#b7d4e6]/90">
             Suivez vos recrutements et coordonnez vos décisions dans un espace partagé.
           </p>
         </div>
 
-        <div className="space-y-4">
-          <TopographicLines className="h-24 w-full opacity-80" />
-          <div className="border-t border-white/10 pt-4">
-            <p className="text-[11px] font-medium tracking-widest text-[#b7d4e6]/75 uppercase">
-              — DOXA / PILOTAGE DU RECRUTEMENT
-            </p>
-          </div>
+        <div className="relative z-10 border-t border-white/10 pt-4">
+          <p className="text-[11px] font-medium tracking-[1.2px] text-[#b7d4e6]/75 uppercase">
+            — DOXA / PILOTAGE DU RECRUTEMENT
+          </p>
         </div>
       </aside>
 
       {/* Right form panel */}
       <main className="flex flex-1 flex-col justify-between px-6 py-10 sm:px-12 lg:px-16 lg:py-12">
-        <div className="mx-auto my-auto w-full max-w-md space-y-5">
-          <div className="space-y-1">
-            <p className="text-xs font-semibold tracking-widest text-[#1e5a6e] uppercase">
+        <div className="mx-auto my-auto w-full max-w-[420px] space-y-5">
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-semibold tracking-[1.2px] text-[#1e5a6e] uppercase">
               AUTHENTIFICATION
             </p>
-            <h2 className="text-[28px] font-semibold tracking-tight text-[#0d2b45]">Connexion</h2>
-            <p className="text-sm text-[#5b6b7a]">
+            <h2 className="text-[30px] leading-[36px] font-semibold tracking-[-0.02em] text-[#0d2b45]">
+              Connexion
+            </h2>
+            <p className="text-[14px] leading-[22px] text-[#5b6b7a]">
               Connectez-vous avec votre compte professionnel pour retrouver votre espace Doxa.
             </p>
           </div>
 
-          <div className="rounded-2xl border border-[#e2e8f0] bg-white p-6 shadow-[0_4px_24px_-8px_rgba(13,43,69,0.06)]">
+          <div className="rounded-[16px] border border-[#e2e8f0] bg-white p-6 shadow-[0_4px_24px_-8px_rgba(13,43,69,0.08)]">
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
               <div className="space-y-1.5">
-                <Label htmlFor="email" className="text-sm font-medium text-[#0d2b45]">
+                <Label htmlFor="email" className="text-[13px] font-medium text-[#0d2b45]">
                   Adresse e-mail professionnelle
                 </Label>
                 <div className="relative">
-                  <Mail className="pointer-events-none absolute top-3 left-3.5 h-4 w-4 text-[#5b6b7a]" />
+                  <Mail className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-[#5b6b7a]" />
                   <Input
                     id="email"
                     type="email"
                     placeholder="nom@entreprise.fr"
                     autoComplete="email"
-                    className="h-10 rounded-xl border-[#e2e8f0] bg-[#f7f9fb] pl-10 text-sm text-[#0d2b45]"
+                    className="h-11 rounded-[12px] border-[#e2e8f0] bg-[#f7f9fb] pl-10 text-sm text-[#0d2b45] placeholder:text-[#5b6b7a]"
                     {...register("email")}
                   />
                 </div>
@@ -125,25 +134,25 @@ export function LoginPage() {
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <Label htmlFor="password" className="text-sm font-medium text-[#0d2b45]">
+                  <Label htmlFor="password" className="text-[13px] font-medium text-[#0d2b45]">
                     Mot de passe
                   </Label>
                   <span className="text-xs font-medium text-[#1e5a6e]">Mot de passe oublié ?</span>
                 </div>
                 <div className="relative">
-                  <Lock className="pointer-events-none absolute top-3 left-3.5 h-4 w-4 text-[#5b6b7a]" />
+                  <Lock className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-[#5b6b7a]" />
                   <Input
                     id="password"
                     type={showPassword ? "text" : "password"}
                     placeholder="Saisissez votre mot de passe"
                     autoComplete="current-password"
-                    className="h-10 rounded-xl border-[#e2e8f0] bg-[#f7f9fb] pr-10 pl-10 text-sm text-[#0d2b45]"
+                    className="h-11 rounded-[12px] border-[#e2e8f0] bg-[#f7f9fb] pr-10 pl-10 text-sm text-[#0d2b45] placeholder:text-[#5b6b7a]"
                     {...register("password")}
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((s) => !s)}
-                    className="absolute top-2.5 right-3 text-[#5b6b7a] hover:text-[#0d2b45]"
+                    className="absolute top-3 right-3 text-[#5b6b7a] hover:text-[#0d2b45]"
                     aria-label="Afficher le mot de passe"
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -163,7 +172,7 @@ export function LoginPage() {
               <Button
                 type="submit"
                 disabled={isSubmitting}
-                className="h-10 w-full rounded-xl bg-[#1e5a6e] text-sm font-medium text-white hover:bg-[#164656]"
+                className="h-11 w-full rounded-[12px] bg-[#1e5a6e] text-sm font-medium text-white hover:bg-[#164656]"
               >
                 {isSubmitting ? "Connexion..." : "Se connecter"}
                 <ArrowRight className="ml-2 h-4 w-4" />
@@ -171,8 +180,8 @@ export function LoginPage() {
             </form>
           </div>
 
-          <div className="flex items-start gap-3 rounded-xl border border-[#e2e8f0] bg-[#eef3f7]/80 px-4 py-3 text-xs">
-            <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[#1e5a6e]" />
+          <div className="flex items-start gap-3 rounded-[12px] border border-[#dce5ee] bg-[#e9eff5]/75 px-4 py-3 text-xs">
+            <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[#5b6b7a]" />
             <div>
               <p className="font-semibold text-[#0d2b45]">Vous êtes candidat ?</p>
               <p className="text-[#5b6b7a]">
@@ -181,10 +190,10 @@ export function LoginPage() {
             </div>
           </div>
 
-          {DEMO_MODE && (
-            <div className="space-y-2 rounded-xl border border-dashed border-[#cbd5e1] bg-white/80 p-3.5">
+          {DEMO_MODE && demoOpen && (
+            <div className="space-y-2 rounded-[12px] border border-[#e2e8f0] bg-white p-3.5 shadow-xs">
               <p className="text-center text-[11px] font-medium text-[#5b6b7a]">
-                Accès rapide démo (sans backend requis)
+                Accès rapide démo (sans backend)
               </p>
               <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                 {DEMO_ACCOUNTS.map((acc) => (
@@ -210,9 +219,23 @@ export function LoginPage() {
           )}
         </div>
 
-        <div className="mx-auto flex w-full max-w-md items-center justify-between pt-6 text-xs text-[#5b6b7a]">
+        <div className="mx-auto flex w-full max-w-[420px] items-center justify-between pt-6 text-xs text-[#5b6b7a]">
           <span>Doxa · Plateforme de recrutement</span>
-          <span>Besoin d&apos;aide ?</span>
+          <div className="flex items-center gap-3">
+            {DEMO_MODE && (
+              <button
+                type="button"
+                onClick={() => setDemoOpen((o) => !o)}
+                className="inline-flex items-center gap-1 font-medium text-[#1e5a6e] hover:underline"
+              >
+                Accès démo
+                <ChevronDown
+                  className={`h-3 w-3 transition-transform ${demoOpen ? "rotate-180" : ""}`}
+                />
+              </button>
+            )}
+            <span className="font-medium text-[#0d2b45]">Besoin d&apos;aide ?</span>
+          </div>
         </div>
       </main>
     </div>

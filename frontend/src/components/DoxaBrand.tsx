@@ -18,7 +18,7 @@ export function DoxaLogo({
       </div>
       <span
         className={`font-semibold tracking-tight text-white lowercase ${
-          size === "lg" ? "text-xl" : "text-base"
+          size === "lg" ? "text-[22px] leading-none" : "text-base"
         }`}
       >
         doxa
@@ -35,31 +35,23 @@ export function DoxaLogo({
 export function TopographicLines({ className = "" }: { className?: string }) {
   return (
     <svg
-      viewBox="0 0 280 120"
+      viewBox="0 0 640 240"
       fill="none"
       aria-hidden="true"
       className={`pointer-events-none select-none ${className}`}
     >
-      <path
-        d="M-20 85 C 40 60, 110 95, 175 68 C 225 48, 260 58, 300 72"
-        stroke="#b7d4e6"
-        strokeOpacity="0.22"
-        strokeWidth="1"
-      />
-      <path
-        d="M-20 98 C 45 72, 115 108, 180 80 C 230 60, 265 70, 300 84"
-        stroke="#b7d4e6"
-        strokeOpacity="0.18"
-        strokeWidth="1"
-      />
-      <path
-        d="M-20 110 C 50 86, 120 118, 185 92 C 235 72, 270 82, 300 96"
-        stroke="#b7d4e6"
-        strokeOpacity="0.14"
-        strokeWidth="1"
-      />
-      <circle cx="205" cy="64" r="14" stroke="#b7d4e6" strokeOpacity="0.2" strokeWidth="1" />
-      <circle cx="205" cy="64" r="2.5" fill="#f3d58d" fillOpacity="0.75" />
+      {[0, 14, 28, 42, 56, 70, 84, 98, 112, 126].map((offset, idx) => (
+        <path
+          key={offset}
+          d={`M-40 ${160 + offset * 0.6} C 80 ${120 + offset * 0.7}, 160 ${210 + offset * 0.45}, 270 ${145 + offset * 0.55} C 380 ${80 + offset * 0.6}, 470 ${10 + offset * 0.8}, 680 ${35 + offset * 0.75}`}
+          stroke="#b7d4e6"
+          strokeOpacity={0.22 - idx * 0.015}
+          strokeWidth="1"
+        />
+      ))}
+      <circle cx="470" cy="88" r="24" stroke="#b7d4e6" strokeOpacity="0.2" strokeWidth="1" />
+      <circle cx="470" cy="88" r="14" stroke="#b7d4e6" strokeOpacity="0.28" strokeWidth="1" />
+      <circle cx="470" cy="88" r="4.5" fill="#f3d58d" fillOpacity="0.9" />
     </svg>
   );
 }
