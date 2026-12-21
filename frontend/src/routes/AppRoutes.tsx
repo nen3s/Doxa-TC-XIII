@@ -4,6 +4,7 @@ import { EmptyState, Expired410View, Forbidden403View } from "@/components/State
 import { LoginPage, ProtectedRoute, ROLE_HOME, useAuth } from "@/auth";
 import { ManagerPage } from "@/features/manager";
 import { DrhPage } from "@/features/drh";
+import { RecruiterPage } from "@/features/recruiter";
 
 function SpacePlaceholder({ title, description }: { title: string; description: string }) {
   return (
@@ -68,10 +69,7 @@ export function AppRoutes() {
         path="/recruiter/*"
         element={
           <ProtectedRoute allowedRoles={["RECRUITER"]}>
-            <SpacePlaceholder
-              title="Espace Recruteur"
-              description="Portefeuille multi-offres, fiches versionnées, présélection et clôture d'offre."
-            />
+            <RecruiterPage />
           </ProtectedRoute>
         }
       />
