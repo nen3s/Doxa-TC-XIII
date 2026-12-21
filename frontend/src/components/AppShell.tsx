@@ -17,6 +17,7 @@ import type { Role } from "@/api/enums";
 import { useAuth } from "@/auth/AuthContext";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { AiAssistantDrawer } from "@/features/ai-assistant";
 import { useNotifications } from "@/hooks/useNotifications";
 import { cn } from "@/lib/utils";
 import { ROLE_LABELS } from "./StatusBadge";
@@ -56,6 +57,7 @@ export function AppShell({ title, children, onOpenAi }: AppShellProps) {
   const navigate = useNavigate();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   const { notifications, unreadCount, markRead } = useNotifications(
     Boolean(user && user.role !== "CANDIDATE"),
   );
@@ -251,17 +253,22 @@ export function AppShell({ title, children, onOpenAi }: AppShellProps) {
               )}
             </div>
 
-            {onOpenAi && (
-              <Button type="button" size="sm" onClick={onOpenAi} className="gap-1.5">
-                <Bot className="h-4 w-4" />
-                <span className="hidden sm:inline">Assistant IA</span>
-              </Button>
-            )}
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => (onOpenAi ? onOpenAi() : setAiOpen(true))}
+              className="gap-1.5"
+            >
+              <Bot className="h-4 w-4" />
+              <span className="hidden sm:inline">Assistant IA</span>
+            </Button>
           </div>
         </header>
 
         <main className="flex-1 p-4 sm:p-6">{children}</main>
       </div>
+
+      <AiAssistantDrawer open={aiOpen} onClose={() => setAiOpen(false)} role={user.role} />
     </div>
   );
 }

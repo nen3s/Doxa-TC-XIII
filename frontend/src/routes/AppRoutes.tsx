@@ -1,25 +1,12 @@
-import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
-import { EmptyState, Expired410View, Forbidden403View } from "@/components/StateViews";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Expired410View, Forbidden403View } from "@/components/StateViews";
 import { LoginPage, ProtectedRoute, ROLE_HOME, useAuth } from "@/auth";
 import { ManagerPage } from "@/features/manager";
 import { DrhPage } from "@/features/drh";
 import { RecruiterPage } from "@/features/recruiter";
 import { InternalEvaluatorPage } from "@/features/internal-eval";
 import { OperationalEvaluatorPage } from "@/features/op-eval";
-
-function CandidatePlaceholder() {
-  const { token } = useParams();
-  return (
-    <div className="min-h-screen bg-slate-50 p-4">
-      <div className="mx-auto max-w-lg pt-10">
-        <EmptyState
-          title="Espace Candidat (lien magique)"
-          description={`Token détecté : ${token ?? "inconnu"}. La mini-page mobile-first sera ajoutée dans la branche Candidat.`}
-        />
-      </div>
-    </div>
-  );
-}
+import { CandidatePage } from "@/features/candidate";
 
 function HomeRedirect() {
   const { user, isLoading } = useAuth();
@@ -38,7 +25,7 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/c/:token" element={<CandidatePlaceholder />} />
+      <Route path="/c/:token" element={<CandidatePage />} />
       <Route path="/403" element={<ForbiddenRoute />} />
       <Route path="/410" element={<Expired410View />} />
 
