@@ -2,6 +2,7 @@ import { Navigate, Route, Routes, useLocation, useParams } from "react-router-do
 import { AppShell } from "@/components/AppShell";
 import { EmptyState, Expired410View, Forbidden403View } from "@/components/StateViews";
 import { LoginPage, ProtectedRoute, ROLE_HOME, useAuth } from "@/auth";
+import { ManagerPage } from "@/features/manager";
 
 function SpacePlaceholder({ title, description }: { title: string; description: string }) {
   return (
@@ -50,10 +51,7 @@ export function AppRoutes() {
         path="/manager/*"
         element={
           <ProtectedRoute allowedRoles={["MANAGER"]}>
-            <SpacePlaceholder
-              title="Espace Manager"
-              description="Expression de besoin, critères de grille et double validation finale."
-            />
+            <ManagerPage />
           </ProtectedRoute>
         }
       />
