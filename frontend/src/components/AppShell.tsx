@@ -70,6 +70,8 @@ interface AppShellProps {
   onNavSelect?: (key: string) => void;
   children: ReactNode;
   onOpenAi?: () => void;
+  /** Offre affichée à l'écran : l'assistant s'y réfère si l'utilisateur n'en nomme pas. */
+  offerId?: string;
 }
 
 function getInitials(name: string): string {
@@ -85,6 +87,7 @@ export function AppShell({
   onNavSelect,
   children,
   onOpenAi,
+  offerId,
 }: AppShellProps) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -313,7 +316,12 @@ export function AppShell({
         <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
 
-      <AiAssistantDrawer open={aiOpen} onClose={() => setAiOpen(false)} role={user.role} />
+      <AiAssistantDrawer
+        open={aiOpen}
+        onClose={() => setAiOpen(false)}
+        role={user.role}
+        offerId={offerId}
+      />
     </div>
   );
 }

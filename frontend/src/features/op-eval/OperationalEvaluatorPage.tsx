@@ -362,7 +362,7 @@ export function OperationalEvaluatorPage() {
                       >
                         <p className="font-medium">« {q.question} »</p>
                         <p className="mt-1 text-[11px] text-[#5b6b7a]">
-                          À observer : {q.what_to_observe}
+                          À observer : {q.rationale}
                         </p>
                       </div>
                     ))}
