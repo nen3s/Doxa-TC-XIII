@@ -2,7 +2,7 @@
 
 This collection has one request for every operation in
 [`docs/openapi.json`](../docs/openapi.json) plus the `/health` readiness check:
-51 API operations and one health check. Requests are grouped by API area.
+52 API operations and one health check. Requests are grouped by API area.
 Routes mentioned in design notes but not registered in the current OpenAPI
 contract are intentionally not included.
 
@@ -28,6 +28,7 @@ contract are intentionally not included.
 | `GET` | `/api/v1/auth/me` | Get current user |
 | `GET` | `/api/v1/availability/slots` | Get availability slots |
 | `GET` | `/api/v1/candidate/magic/{token}` | Get candidate magic-link space |
+| `POST` | `/api/v1/candidate/magic/{token}/documents` | Upload a candidate document |
 | `POST` | `/api/v1/candidate/magic/{token}/request-reschedule` | Request rescheduling |
 | `POST` | `/api/v1/candidate/magic/{token}/select-slot` | Select interview slot |
 | `GET` | `/api/v1/documents/{id}/download` | Download document |
@@ -69,8 +70,9 @@ contract are intentionally not included.
 2. In Bruno, choose **Open Collection** and select this `backend/bruno` folder.
 3. Select the **Local** environment.
 4. Replace sample IDs with IDs from your test database. Set `accessToken`
-   after login; set `magicToken`, `slotId`, and `confirmationToken` from their
-   corresponding workflows.
+   after login; set `magicToken`, `slotId`, `confirmationToken`, and
+   `documentFilePath` from their corresponding workflows. `documentFilePath`
+   must point to a local PDF or DOCX file.
 5. Send **system / health** first. With a reachable database it returns
    `200` and `{"status":"ok"}`.
 

@@ -1,11 +1,12 @@
 """Endpoints 19-25: Applications, preselection, manager opinion & documents."""
 from pathlib import Path
+from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
-from fastapi.responses import FileResponse
-from sqlalchemy import func, or_, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import APIRouter, Depends, Query, Response  # type: ignore[import-not-found]
+from fastapi.responses import FileResponse  # type: ignore[import-not-found]
+from sqlalchemy import func, or_, select  # type: ignore[import-not-found]
+from sqlalchemy.ext.asyncio import AsyncSession  # type: ignore[import-not-found]
 
 from app.core.config import get_settings
 from app.core.enums import ApplicationStatus, OfferStatus, Role
@@ -29,6 +30,7 @@ from app.schemas import interview as iv_s
 from app.schemas.common import Page, Slot
 from app.services.audit import write_audit_log
 from app.services.notifications import create_notification, send_candidate_email
+from app.services.object_storage import is_object_storage_uri, read_document_object
 from app.services.rbac import assert_application_read_access, assert_offer_read_access
 
 router = APIRouter(tags=["applications"])
@@ -361,7 +363,20 @@ async def download_document(
     if not app:
         raise AppError(ErrorCode.NOT_FOUND)
     await assert_application_read_access(db, user, app)
-    if not doc.storage_path or not Path(doc.storage_path).is_file():
+    if not doc.storage_path:
+        raise AppError(ErrorCode.NOT_FOUND, "Document file missing on disk")
+    if is_object_storage_uri(doc.storage_path):
+        content = await read_document_object(doc.storage_path)
+        filename = quote(doc.filename or "document")
+        return Response(
+            content=content,
+            media_type=doc.mime_type or "application/octet-stream",
+            headers={
+                "Content-Disposition": f"attachment; filename*=UTF-8''{filename}",
+                "Cache-Control": "private, no-store",
+            },
+        )
+    if not Path(doc.storage_path).is_file():
         raise AppError(ErrorCode.NOT_FOUND, "Document file missing on disk")
     return FileResponse(doc.storage_path, media_type=doc.mime_type or "application/octet-stream", filename=doc.filename)
 

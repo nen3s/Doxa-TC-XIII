@@ -24,6 +24,7 @@ from app.models.tables import (
 from app.schemas import system as sy
 from app.schemas.common import Page
 from app.services.audit import write_audit_log
+from app.services.object_storage import delete_document_object
 
 router = APIRouter()
 
@@ -127,6 +128,8 @@ async def run_retention_purge(
         if doc_ids:
             await db.execute(delete(DocumentChunk).where(DocumentChunk.document_id.in_(doc_ids)))
         for doc in docs:
+            if doc.storage_path:
+                await delete_document_object(doc.storage_path)
             doc.filename = None
             doc.storage_path = None
             doc.mime_type = None

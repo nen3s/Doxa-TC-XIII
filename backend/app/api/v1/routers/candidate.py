@@ -1,12 +1,14 @@
-"""Endpoints 16-18: Candidate magic-link portal (no internal JWT)."""
+"""Endpoints 16-19: Candidate magic-link portal (no internal JWT)."""
+import logging
 from datetime import datetime
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends
-from sqlalchemy import and_, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import APIRouter, Depends, File, Form, UploadFile  # type: ignore[import-not-found]
+from sqlalchemy import and_, select  # type: ignore[import-not-found]
+from sqlalchemy.exc import SQLAlchemyError  # type: ignore[import-not-found]
+from sqlalchemy.ext.asyncio import AsyncSession  # type: ignore[import-not-found]
 
-from app.core.enums import ApplicationStatus, CalendarProvider, InterviewStatus, OfferStatus
+from app.core.enums import ApplicationStatus, CalendarProvider, DocumentType, InterviewStatus, OfferStatus
 from app.core.errors import AppError, ErrorCode
 from app.core.security import get_magic_context
 from app.db.session import get_session
@@ -21,8 +23,16 @@ from app.services.calendly import (
     list_event_types,
 )
 from app.services.notifications import create_notification, send_candidate_email
+from app.services.object_storage import (
+    MAX_DOCUMENT_SIZE,
+    delete_document_object,
+    storage_uri_for_key,
+    upload_document_object,
+    validate_candidate_document,
+)
 
 router = APIRouter(tags=["candidate"])
+logger = logging.getLogger(__name__)
 
 
 def _to_candidate_status(status: ApplicationStatus) -> ap.CandidateStatus:
@@ -78,6 +88,63 @@ async def magic_space(
             )
         ],
     )
+
+
+@router.post(
+    "/candidate/magic/{token}/documents",
+    response_model=ap.DocumentOut,
+    status_code=201,
+)
+async def upload_candidate_document(
+    file: UploadFile = File(...),
+    doc_type: DocumentType = Form(...),
+    ctx: tuple[Candidate, Application, JobOffer] = Depends(get_magic_context),
+    db: AsyncSession = Depends(get_session),
+):
+    candidate, application, offer = ctx
+    try:
+        content = await file.read(MAX_DOCUMENT_SIZE + 1)
+        filename, mime_type = validate_candidate_document(file.filename, content)
+    finally:
+        await file.close()
+
+    doc_id = uuid4()
+    object_key = f"applications/{application.id}/documents/{doc_id}"
+    storage_uri = storage_uri_for_key(object_key)
+    document = Document(
+        id=doc_id,
+        application_id=application.id,
+        doc_type=doc_type,
+        filename=filename,
+        storage_path=storage_uri,
+        mime_type=mime_type,
+    )
+
+    await upload_document_object(object_key, content, mime_type)
+    try:
+        db.add(document)
+        await write_audit_log(
+            db,
+            actor_id=candidate.id,
+            actor_role="CANDIDATE",
+            action="CANDIDATE_DOCUMENT_UPLOADED",
+            entity_type="document",
+            entity_id=document.id,
+            offer_id=offer.id,
+            application_id=application.id,
+            meta={"doc_type": doc_type.value},
+        )
+        await db.commit()
+    except SQLAlchemyError as exc:
+        await db.rollback()
+        try:
+            await delete_document_object(storage_uri)
+        except AppError:
+            logger.error("Could not clean up uploaded object after document transaction failed")
+        raise AppError(ErrorCode.INTERNAL_ERROR, "Could not save uploaded document metadata") from exc
+
+    await db.refresh(document)
+    return document
 
 
 @router.post("/candidate/magic/{token}/select-slot", response_model=ap.CandidateInterviewOut)

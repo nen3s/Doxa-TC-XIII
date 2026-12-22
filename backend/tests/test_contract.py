@@ -5,10 +5,10 @@ from app.main import app
 client = TestClient(app, raise_server_exceptions=False)
 
 
-def test_all_51_operations_declared():
-    """45 core endpoints + 6 Calendly OAuth/webhook routes = 51 /api/v1 operations."""
+def test_all_52_operations_declared():
+    """46 core endpoints + 6 Calendly OAuth/webhook routes = 52 /api/v1 operations."""
     paths = app.openapi()["paths"]
-    assert sum(len(v) for k, v in paths.items() if k.startswith("/api/v1")) == 51
+    assert sum(len(v) for k, v in paths.items() if k.startswith("/api/v1")) == 52
 
 
 def test_error_format():
