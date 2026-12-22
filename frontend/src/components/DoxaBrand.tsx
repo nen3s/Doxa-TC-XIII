@@ -1,5 +1,4 @@
 import doxaEmpileInverse from "@/assets/doxa-empile-inverse.svg";
-import doxaIconSauge from "@/assets/doxa-icone-sauge.svg";
 
 export function DoxaLogo({
   size = "md",
@@ -20,11 +19,18 @@ export function DoxaLogo({
   }
 
   return (
-    <img
-      src={doxaIconSauge}
-      alt="Doxa"
-      className={size === "lg" ? "h-10 w-10" : "h-9 w-9"}
-    />
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="210 212 780 741"
+      fill="none"
+      aria-label="Doxa"
+      className={size === "lg" ? "h-9 w-auto" : "h-8 w-auto"}
+    >
+      <path
+        fill="#6BA7A0"
+        d="M232 212H502C425 250 359 390 359 540C359 710 445 877 528 877C558 877 576 860 576 828C576 796 566 759 553 720L498 560C475 492 463 460 463 410C463 302 545 212 645 212C833 212 990 375 990 575C990 778 828 950 645 953C715 917 786 785 786 620C786 440 702 287 610 287C584 287 565 305 565 335C565 372 577 425 599 480L655 640C670 683 678 715 678 750C678 862 598 953 490 953H232Q210 953 210 931V234Q210 212 232 212Z"
+      />
+    </svg>
   );
 }
 
