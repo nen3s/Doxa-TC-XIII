@@ -18,6 +18,20 @@ logger = logging.getLogger(__name__)
 if not (settings.llm_api_key and settings.llm_model):
     logger.error("LLM_API_KEY et LLM_MODEL sont obligatoires : l'assistant IA ne répondra pas")
 app = FastAPI(title="Doxa AI-B")
+
+# Déclaré avant CORS pour que l'erreur garde ses en-têtes : sans eux, le navigateur n'affiche que « Failed to fetch ».
+@app.middleware("http")
+async def unexpected_errors(request: Request, call_next):
+    try:
+        return await call_next(request)
+    except Exception:
+        logger.exception("Unexpected error on %s", request.url.path)
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "Erreur inattendue de l'assistant. Réessayez ou reformulez."},
+        )
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,

@@ -17,7 +17,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Dict, List
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from ..llm import chat_json, LLMError
 from ..prompt_registry import load_prompt
@@ -50,6 +50,14 @@ class DivergenceSummary(BaseModel):
     divergence_points: List[DivergencePoint] = Field(default_factory=list)
     verification_points: List[VerificationPoint] = Field(default_factory=list)
     summary_text: str = ""  # Texte complet incluant le rappel final
+
+    @field_validator("consensus_points", "divergence_points", "verification_points", mode="before")
+    @classmethod
+    def accept_plain_text(cls, points: Any) -> Any:
+        """Le modèle écrit parfois une simple liste de phrases, ou null."""
+        if isinstance(points, list):
+            return [{"text": p} if isinstance(p, str) else p for p in points]
+        return [] if points is None else points
 
 
 # --- Appel LLM unique ---

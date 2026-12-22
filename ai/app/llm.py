@@ -140,7 +140,7 @@ def embed(texts: list[str], input_type: str = "passage") -> list[list[float]]:
                 url,
                 json=payload,
                 headers=headers,
-                timeout=settings.ai_timeout_seconds,
+                timeout=settings.llm_timeout_seconds,
             )
             response.raise_for_status()
         except httpx.HTTPStatusError as e:
@@ -203,7 +203,7 @@ def chat_json(system: str, user: str) -> dict:
                 f"{settings.llm_base_url.rstrip('/')}/chat/completions",
                 json=body,
                 headers=headers,
-                timeout=settings.ai_timeout_seconds,
+                timeout=settings.llm_timeout_seconds,
             )
             response.raise_for_status()
             return extract_json(_chat_content(response.json()))
@@ -220,7 +220,7 @@ def chat_json(system: str, user: str) -> dict:
 async def chat(messages: list[dict[str, str]]) -> str:
     body = _chat_body(messages)
     headers = _headers()
-    async with httpx.AsyncClient(timeout=settings.ai_timeout_seconds) as client:
+    async with httpx.AsyncClient(timeout=settings.llm_timeout_seconds) as client:
         for attempt in range(1, 3):
             try:
                 response = await client.post(

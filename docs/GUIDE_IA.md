@@ -34,7 +34,8 @@ Trois garanties structurent le service :
 | `JWT_SECRET` | Vérification du JWT, **identique au Backend** | vide |
 | `JWT_ALGORITHM` | Algorithme JWT | `HS256` |
 | `CORS_ORIGINS` | Origines autorisées | `["http://localhost:5173"]` |
-| `AI_TIMEOUT_SECONDS` | Timeout des appels Backend/LLM | 20 |
+| `AI_TIMEOUT_SECONDS` | Timeout des appels Backend | 20 |
+| `LLM_TIMEOUT_SECONDS` | Timeout de chaque appel LLM (une relance au plus) | 60 |
 | `MOCK_BACKEND` | Mode de test sans Backend HTTP | `false` |
 | `LLM_API_KEY` | Clé de la gateway | vide |
 | `LLM_BASE_URL` | Endpoint compatible OpenAI | gateway ETIC |

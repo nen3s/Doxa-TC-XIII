@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     jwt_secret: str = ""
     jwt_algorithm: str = "HS256"
     ai_timeout_seconds: int = 20
+    # Un modèle qui raisonne avant de répondre dépasse facilement 20 s.
+    llm_timeout_seconds: int = 60
     mock_backend: bool = False
 
     llm_api_key: str = ""

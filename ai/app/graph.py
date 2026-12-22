@@ -58,7 +58,10 @@ def route(state: State) -> str:
     return END if state.get("message") else AGENTS[state["intent"].intent]
 
 async def planning_agent(state: State):
-    message, action = await scheduling.propose(state["user"], state["intent"])
+    try:
+        message, action = await scheduling.propose(state["user"], state["intent"])
+    except Clarification as question:
+        return {"message": str(question)}
     return {"message": message, "action": action}
 
 async def questions_agent(state: State):

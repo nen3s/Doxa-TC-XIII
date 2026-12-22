@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import backend as backend_module, config, graph, llm, resolver
-from app.agents import planning, questions, rag_agent, scheduling
+from app.agents import divergence_agent, planning, questions, rag_agent, scheduling
 from app.main import app
 
 client = TestClient(app)
@@ -368,3 +368,29 @@ def test_skills_do_not_match_on_generic_words():
 ])
 def test_anonymize_masks_contacts_and_keeps_dates(text, expected):
     assert questions.anonymize(text, "Amine Haddad") == expected
+
+
+def test_unknown_evaluator_wording_asks_instead_of_crashing(ask):
+    """Le modèle peut prendre « un expert Kubernetes » pour un nom d'évaluateur."""
+    result = ask("Planifie avec un expert Kubernetes", {**PLAN, "with_evaluator_names": ["expert Kubernetes"]})
+    assert result["proposed_action"] is None
+    assert "Je ne trouve pas l'évaluateur « expert Kubernetes »" in result["message"]
+    assert "Mehdi Kaci" in result["message"]
+
+
+def test_unexpected_error_keeps_a_readable_response(ask, api, monkeypatch):
+    async def broken(*args, **kwargs):
+        raise RuntimeError("imprévu")
+    monkeypatch.setattr(api, "_call", broken)
+    result = ask("Organise", PLAN)
+    assert result["detail"] == "Erreur inattendue de l'assistant. Réessayez ou reformulez."
+
+
+def test_divergence_accepts_points_written_as_plain_text(monkeypatch):
+    monkeypatch.setattr(divergence_agent, "chat_json", lambda system, user: {
+        "consensus_points": ["Python solide"], "divergence_points": [{"text": "Conception"}],
+        "verification_points": None, "summary_text": "Avis partagés."})
+    summary = divergence_agent.divergence_summary({"has_divergence": True}, "", "")
+    assert summary.consensus_points[0].text == "Python solide"
+    assert summary.divergence_points[0].text == "Conception"
+    assert summary.verification_points == []
