@@ -1,0 +1,21 @@
+{
+  "ranking_data": {
+    "application_id": "app-1",
+    "has_divergence": true,
+    "official_score": 71.0,
+    "scores": [
+      {
+        "criterion": "Architecture logicielle",
+        "weight": 60,
+        "score": 4.0
+      },
+      {
+        "criterion": "Conception d'API",
+        "weight": 40,
+        "score": 2.5
+      }
+    ]
+  },
+  "evaluator_comments": "Mehdi valorise le raisonnement technique et la capacité à expliquer les compromis d'architecture.",
+  "manager_comments": "Le manager critique l'inadéquation métier : le candidat n'a jamais travaillé en environnement bancaire."
+}
