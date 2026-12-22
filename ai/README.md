@@ -29,7 +29,14 @@ Les routes planification/questions utilisent le contrat `/api/v1/ai-tools/schedu
 (token de confirmation HITL), `/api/v1/interviews/...` et `/api/v1/evaluators/unavailability`.
 RAG et ingestion utilisent `/api/v1/ai-tools/rag/search` et `/api/v1/ai-tools/chunks/upsert`.
 
-Tests (mock, sans réseau) : `.\ai\run-tests.ps1` ou `pytest` depuis `ai/`.
+Tests unitaires (mock, sans réseau) : `.\ai\run-tests.ps1` depuis la racine ou `pytest -q tests` depuis `ai/`.
+
+Tests E2E réels (stack Docker démarrée, LLM configuré et données de démonstration) :
+```powershell
+$env:DOXA_E2E_PASSWORD = "<mot_de_passe_des_comptes_de_demo>"
+.\ai\run-tests.ps1 -RealBackend
+```
+La suite `tests_e2e/test_real_backend.py` vérifie `/ai/health`, la planification sans écriture (proposition puis annulation), les questions d'entretien et le RAG contre le Backend réel. Elle est ignorée sans `RUN_REAL_BACKEND_TESTS=1` et n'est pas exécutée en CI.
 
 ## HITL et persistance
 

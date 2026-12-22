@@ -47,7 +47,10 @@ downloads. Put the branch's S3 endpoint, credentials, and region in
 out of source control and never send them to the browser. Neon Object Storage
 is supported in `us-east-2`, `us-east-1`, `eu-central-1`, and `ap-southeast-1`.
 Neon requires path-style S3 addressing; the backend configures this
-automatically.
+automatically. With the root `docker-compose.yml`, these variables are read from
+the root `.env` file (they are passed through to the `backend` container); when
+running the backend directly, put them in `backend/.env`. Without them, candidate
+uploads fail closed with `503 STORAGE_UNAVAILABLE`.
 
 Upload with `POST /api/v1/candidate/magic/{token}/documents` using multipart
 fields `file` and `doc_type` (`CV`, `COVER_LETTER`, `DIPLOMA`, or `OTHER`).

@@ -296,10 +296,14 @@ Les erreurs Backend sont traduites : `401/403` → erreur d'accès (souvent `403
 ## 12. Tests et limites
 
 ```powershell
-.\ai\run-tests.ps1   # lance tests racine, ai/tests et ai/doxa-ai-b/tests
+.\ai\run-tests.ps1   # suites unitaires racine, ai/tests et ai/doxa-ai-b/tests (mock)
+$env:DOXA_E2E_PASSWORD = "<mot_de_passe_des_comptes_de_demo>"
+.\ai\run-tests.ps1 -RealBackend   # ajoute tests_e2e contre les services Docker réels
 ```
 
-Les suites couvrent le graphe et le HITL, la persistance des actions, le garde-fous des rôles, les clients Backend HTTP/mock, les embeddings et leur cache, le chunking, les preuves, les questions, le RAG, les brouillons, les divergences et le mode Grill me. La CI exécute les trois périmètres avec `MOCK_BACKEND=true`.
+Les suites unitaires couvrent le graphe et le HITL, la persistance des actions, le garde-fous des rôles, les clients Backend HTTP/mock, les embeddings et leur cache, le chunking, les preuves, les questions, le RAG, les brouillons, les divergences et le mode Grill me. La CI exécute les trois périmètres avec `MOCK_BACKEND=true`.
+
+La suite `tests_e2e/test_real_backend.py` vérifie en conditions réelles la santé du service et des modes HTTP, la planification et l'annulation sans écriture, les questions d'entretien et le RAG. Elle exige la stack Docker démarrée, un LLM configuré et des données de démonstration (offre `OPEN`, candidature `PRESELECTED`, entretien affecté) ; elle est ignorée par défaut et n'est pas lancée en CI.
 
 Limites à connaître :
 

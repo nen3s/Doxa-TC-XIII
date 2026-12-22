@@ -58,8 +58,13 @@ puis démarrer chaque service dans son dossier (`backend/`, `ai/`, `frontend/`).
 Depuis la racine du dépôt, dans PowerShell :
 
 ```powershell
-# IA : suites racine + ai + doxa-ai-b (nécessite ai\.venv)
+# IA : suites unitaires (mock, sans réseau ; nécessite ai\.venv)
 .\ai\run-tests.ps1
+
+# IA : suites unitaires + E2E contre les services Docker réels
+# (stack démarrée, données de démo présentes, mot de passe des comptes de démo)
+$env:DOXA_E2E_PASSWORD = "<mot_de_passe_des_comptes_de_demo>"
+.\ai\run-tests.ps1 -RealBackend
 
 # Backend : base de test pgvector + event loop Selector sous Windows
 cd backend
@@ -74,8 +79,10 @@ npm run build
 npm test
 ```
 
-La CI GitHub Actions (`.github/workflows/ci.yml`) exécute ces mêmes suites
-sur Ubuntu avec PostgreSQL/pgvector et Node 22.
+La CI GitHub Actions (`.github/workflows/ci.yml`) exécute les suites unitaires
+en mode mock sur Ubuntu avec PostgreSQL/pgvector et Node 22. Les tests E2E réels
+(`ai/tests_e2e`) ne sont pas lancés en CI car ils nécessitent la stack et les
+données de démonstration.
 
 ## Déploiement Docker
 
@@ -86,6 +93,11 @@ Le `docker-compose.yml` racine construit les trois services applicatifs :
 
 Renseigner au minimum `JWT_SECRET` (identique Backend/AI), `MAGIC_LINK_SECRET`,
 `LLM_API_KEY`, `LLM_MODEL` dans `.env` avant un déploiement partagé.
+Pour activer l'upload de documents candidats via l'API, renseigner aussi
+`AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
+`AWS_REGION` et `DOCUMENTS_BUCKET` (bucket S3-compatible privé, par exemple
+Neon Object Storage). Sans ces variables, le reste fonctionne mais l'upload
+candidat répond `503 STORAGE_UNAVAILABLE`.
 
 ## Règles métier figées (à ne pas casser)
 

@@ -23,8 +23,23 @@ services:
       DATABASE_URL: postgresql+psycopg://doxa:${POSTGRES_PASSWORD:-doxa}@db:5432/doxa
       # DEV-ONLY defaults. Set real secrets in .env for any shared deployment.
       JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-change-me-0123456789}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-1440}
       MAGIC_LINK_SECRET: ${MAGIC_LINK_SECRET:-dev-only-magic-secret-change-me-012345}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      RETENTION_DAYS: ${RETENTION_DAYS:-365}
+      DIVERGENCE_THRESHOLD: ${DIVERGENCE_THRESHOLD:-4.0}
+      STRICT_FULL_GRID: ${STRICT_FULL_GRID:-true}
+      EMBEDDING_DIM: ${EMBEDDING_DIM:-1536}
+      AI_CONFIRMATION_TTL_MINUTES: ${AI_CONFIRMATION_TTL_MINUTES:-15}
+      STORAGE_DIR: /data/documents
+      AWS_ENDPOINT_URL_S3: ${AWS_ENDPOINT_URL_S3:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_REGION: ${AWS_REGION:-us-east-2}
+      DOCUMENTS_BUCKET: ${DOCUMENTS_BUCKET:-candidate-documents}
       SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_FROM: ${SMTP_FROM:-recrutement@doxa.dz}
     ports: ["127.0.0.1:8000:8000"]
     volumes: [documents:/data/documents]
 volumes:

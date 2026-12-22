@@ -64,7 +64,7 @@ Frontend (Nginx, :5173)
                      └──────────────► Gateway LLM compatible OpenAI
 ```
 
-- **Backend** : unique propriétaire des données et des décisions. Il expose 51 opérations sous `/api/v1` (45 métier + 6 Calendly), applique les contrôles de rôle et de ressource, écrit l'audit et envoie les emails.
+- **Backend** : unique propriétaire des données et des décisions. Il expose 52 opérations sous `/api/v1` (46 métier + 6 Calendly, hors `/health`), applique les contrôles de rôle et de ressource, écrit l'audit et envoie les emails.
 - **Service IA** : sans base de données et sans clé d'administration. Il reçoit le JWT de l'utilisateur, appelle le Backend avec ce même JWT et ne peut donc lire que ce que l'utilisateur peut déjà lire.
 - **Frontend** : cinq espaces internes protégés par JWT et une page candidat mobile-first. Il consomme l'API Backend et, pour l'assistant, l'API IA.
 - **Infrastructure locale** : Docker Compose démarre PostgreSQL/pgvector, Mailpit, Backend, IA et Frontend. La CI GitHub Actions rejoue les tests des trois composants.
@@ -112,8 +112,12 @@ Le fonctionnement détaillé, les garde-fous et les limites sont décrits dans [
 # Infrastructure complète
 docker compose up -d --build
 
-# Tests IA (suites racine + ai + legacy)
+# Tests IA unitaires (mock, suites racine + ai + legacy)
 .\ai\run-tests.ps1
+
+# Tests IA réels (stack Docker démarrée + données de démonstration)
+$env:DOXA_E2E_PASSWORD = "<mot_de_passe_des_comptes_de_demo>"
+.\ai\run-tests.ps1 -RealBackend
 
 # Tests backend (Windows)
 cd backend
@@ -147,6 +151,7 @@ Le Backend et le service IA sont couverts par des tests automatisés et impléme
 - **Embeddings locaux.** La configuration actuelle utilise `local-hash`, un embedding lexical déterministe de 1536 dimensions. Il fonctionne sans service externe mais a une sémantique limitée par rapport à un vrai modèle vectoriel.
 - **Calendly optionnel.** L'intégration est présente (OAuth, tokens chiffrés, webhooks, disponibilités) et se replie sur les disponibilités Doxa si Calendly est absent ou indisponible. Elle nécessite une application Calendly configurée pour être utilisée en conditions réelles.
 - **Exploitation.** La purge de rétention est un endpoint à déclencher, pas un cron intégré ; il n'y a pas encore d'observabilité centralisée (métriques/traces).
+- **Stockage objet optionnel en local.** Les uploads de documents candidats passent par un stockage S3-compatible privé (`AWS_*`, `DOCUMENTS_BUCKET`) ; sans credentials configurés, l'upload répond `503 STORAGE_UNAVAILABLE`. Les imports de CV par script et le seed utilisent le volume local `STORAGE_DIR` (`/data/documents` en Docker).
 - **Ancien secret dans l'historique Git.** Une clé ancienne subsiste dans l'historique ; sa rotation externe reste nécessaire et ne se règle pas par un simple commit.
 
 ## 9. Carte de la documentation

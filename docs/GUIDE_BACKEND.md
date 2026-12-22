@@ -22,7 +22,7 @@ Le Backend est une API FastAPI asynchrone. C'est le composant qui détient les r
 backend/app/
 ├── main.py                 # application, CORS, /health
 ├── api/v1/
-│   ├── routes.py           # agrégateur : 45 routes métier + 6 routes Calendly
+│   ├── routes.py           # agrégateur : 46 routes métier + 6 routes Calendly
 │   └── routers/            # auth, requests, offers, applications, candidate,
 │                           # interviews, evaluations, system, ai_tools, calendly
 ├── core/                   # config, enums, erreurs, sécurité
@@ -53,7 +53,8 @@ Les réglages sont lus dans `backend/.env` via `app/core/config.py`.
 | `RETENTION_DAYS` | Durée de conservation | 365 jours |
 | `EMBEDDING_DIM` | Dimension attendue des vecteurs | 1536, aligné avec l'IA |
 | `AI_CONFIRMATION_TTL_MINUTES` | Validité du jeton de confirmation IA | 15 minutes |
-| `STORAGE_DIR` | Stockage des fichiers candidats | `/data/documents` en Docker |
+| `STORAGE_DIR` | Stockage local des imports de CV et du seed | `/data/documents` en Docker |
+| `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `DOCUMENTS_BUCKET` | Stockage objet S3-compatible privé des documents candidats | Requis pour l'upload API ; sans valeurs, l'upload répond `503 STORAGE_UNAVAILABLE` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | Envoi des emails | Mailpit en local |
 | `CALENDLY_*` | OAuth, webhook, chiffrement des jetons | Optionnel ; voir section 9 |
 
@@ -80,7 +81,7 @@ Points structurants :
 - **Grille figée** : les critères appartiennent à l'offre, pas à une version. L'approbation de la demande crée l'offre avec `grid_validated_by`, `grid_frozen_at` et les critères proposés. La grille est ensuite immuable (`GRID_LOCKED`).
 - **Candidature** : centralise l'état du parcours, les avis (`manager_stance`, `manager_opinion`), les votes DRH/Manager, l'issue finale et l'échéance `retention_expires_at`.
 - **Évaluation** : une ligne `evaluations` par évaluateur et par entretien, avec statut et recommandation ; les notes détaillées sont dans `evaluation_scores`.
-- **Documents** : le contenu binaire est sur disque, le texte extrait et les chunks en base. La purge efface chemins, textes et vecteurs.
+- **Documents** : les uploads de l'API candidat stockent le contenu binaire dans un bucket S3-compatible privé (Neon Object Storage) ; les imports locaux utilisent `STORAGE_DIR`. Le texte extrait et les chunks sont en base. La purge supprime les objets stockés puis efface chemins, textes et vecteurs.
 
 Les migrations Alembic créent le schéma initial puis l'intégration Calendly. En Docker, `backend/Dockerfile` applique `alembic upgrade head` avant de démarrer Uvicorn.
 
@@ -257,6 +258,7 @@ $env:TEST_DATABASE_URL = "postgresql+psycopg://doxa:doxa_dev_password@localhost:
 ```
 
 - `test_contract.py` : contrat, rôles, erreurs.
+- `test_document_storage.py` : validation PDF/DOCX, client S3 et stockage des documents.
 - `test_workflow_and_security.py` : étapes principales, RBAC, HITL/confirmations, calendrier, purge.
 - `test_schema.py`, `test_health.py` : schéma et santé (nécessitent PostgreSQL/pgvector et les variables de test).
 - `conftest.py` prépare une base `doxa_test` et un client HTTP de test.
@@ -271,4 +273,4 @@ En local : `http://localhost:8000/health` vérifie la connexion SQL. En Docker, 
 - **Purge manuelle** : aucun ordonnanceur n'appelle la purge ; prévoyez un cron ou une tâche planifiée.
 - **Notifications in-app** : stockées en base et exposées par API, sans WebSocket ni push temps réel.
 - **Limites Calendly** : les webhooks et OAuth dépendent d'une application Calendly configurée et d'une URL publique accessible ; en local, seules les parties Doxa sont pleinement testables.
-- **Stockage des documents** : volume local (`/data/documents`) en Docker ; pas d'objet storage externe.
+- **Stockage des documents** : l'upload candidat dépend d'un bucket S3-compatible configuré (`AWS_*`, `DOCUMENTS_BUCKET`) ; sans credentials, il répond `503 STORAGE_UNAVAILABLE`. Le volume local (`/data/documents`) reste utilisé par les scripts d'import et le seed.

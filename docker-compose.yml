@@ -36,12 +36,24 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-doxa}:${POSTGRES_PASSWORD:-doxa_dev_password}@postgres:5432/${POSTGRES_DB:-doxa}
       JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-change-me-0123456789}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-1440}
       MAGIC_LINK_SECRET: ${MAGIC_LINK_SECRET:-dev-only-magic-secret-change-me-012345}
-      FRONTEND_URL: http://localhost:5173
-      CORS_ORIGINS: '["http://localhost:5173"]'
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      CORS_ORIGINS: '${CORS_ORIGINS:-["http://localhost:5173"]}'
+      RETENTION_DAYS: ${RETENTION_DAYS:-365}
+      DIVERGENCE_THRESHOLD: ${DIVERGENCE_THRESHOLD:-4.0}
+      STRICT_FULL_GRID: ${STRICT_FULL_GRID:-true}
+      EMBEDDING_DIM: ${EMBEDDING_DIM:-1536}
+      AI_CONFIRMATION_TTL_MINUTES: ${AI_CONFIRMATION_TTL_MINUTES:-15}
       STORAGE_DIR: /data/documents
+      AWS_ENDPOINT_URL_S3: ${AWS_ENDPOINT_URL_S3:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_REGION: ${AWS_REGION:-us-east-2}
+      DOCUMENTS_BUCKET: ${DOCUMENTS_BUCKET:-candidate-documents}
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
+      SMTP_FROM: ${SMTP_FROM:-recrutement@doxa.dz}
     ports:
       - "8000:8000"
     volumes:
@@ -56,7 +68,7 @@ services:
     environment:
       BACKEND_URL: http://backend:8000
       JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-change-me-0123456789}
-      CORS_ORIGINS: '["http://localhost:5173"]'
+      CORS_ORIGINS: '${CORS_ORIGINS:-["http://localhost:5173"]}'
       MOCK_BACKEND: "false"
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://ai-gateway.etic-club.com/v1}
@@ -76,8 +88,8 @@ services:
     build:
       context: ./frontend
       args:
-        VITE_API_URL: http://localhost:8000/api/v1
-        VITE_AI_URL: http://localhost:8001
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8000/api/v1}
+        VITE_AI_URL: ${VITE_AI_URL:-http://localhost:8001}
         VITE_DEMO_MODE: ${VITE_DEMO_MODE:-true}
         VITE_USE_MOCKS: ${VITE_USE_MOCKS:-false}
     restart: unless-stopped
