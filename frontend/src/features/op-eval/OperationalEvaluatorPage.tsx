@@ -127,15 +127,12 @@ export function OperationalEvaluatorPage() {
         {navTab === "agenda" && (
           <div className="space-y-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="space-y-1">
-                <p className="text-[11px] font-semibold tracking-widest text-[#1e5a6e] uppercase">
-                  ÉVALUATION TECHNIQUE · PLANNING
-                </p>
+              <div>
                 <h1 className="text-2xl font-semibold tracking-tight text-[#0d2b45]">
                   Agenda de mes entretiens
                 </h1>
-                <p className="text-sm text-[#5b6b7a]">
-                  Vos entretiens techniques assignés et gestion de vos indisponibilités.
+                <p className="mt-0.5 text-sm text-[#5b6b7a]">
+                  Vos entretiens assignés et gestion de vos indisponibilités.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -211,9 +208,6 @@ export function OperationalEvaluatorPage() {
             </div>
 
             <div className="space-y-3">
-              <p className="text-[11px] font-semibold tracking-widest text-[#1e5a6e] uppercase">
-                ÉVALUATION TECHNIQUE · GRILLE OFFICIELLE
-              </p>
               <h1 className="text-2xl font-semibold tracking-tight text-[#0d2b45]">
                 Sarah Boudiaf · Analyste Données Bancaires
               </h1>

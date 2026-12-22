@@ -14,7 +14,6 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
-  UserCheck,
   X,
 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -125,19 +124,17 @@ export function AppShell({
         className="pointer-events-none absolute inset-0"
         style={{
           backgroundImage:
-            "radial-gradient(circle at 100% 100%, rgba(30, 90, 110, 0.45) 0%, rgba(30, 90, 110, 0) 65%)",
+            "radial-gradient(circle at 100% 100%, rgba(30, 90, 110, 0.38) 0%, rgba(30, 90, 110, 0) 65%)",
         }}
       />
-      <TopographicLines className="absolute right-0 bottom-16 left-0 h-28 w-full opacity-60" />
+      <TopographicLines className="absolute right-0 bottom-14 left-0 h-24 w-full opacity-45" />
 
       <div className="relative z-10 flex flex-1 flex-col">
-        {/* Brand header */}
         <div className="border-b border-white/10 px-6 py-5">
-          <DoxaLogo showInternalBadge />
+          <DoxaLogo />
         </div>
 
-        {/* Navigation */}
-        <nav className="flex-1 space-y-1 p-4">
+        <nav className="flex-1 space-y-1 p-3.5">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = item.key === currentKey;
@@ -149,8 +146,8 @@ export function AppShell({
                 className={cn(
                   "flex w-full items-center gap-2.5 rounded-lg px-3.5 py-2.5 text-left text-sm font-medium transition-colors",
                   active
-                    ? "bg-[#1e5a6e] text-white shadow-xs"
-                    : "text-white/85 hover:bg-white/10 hover:text-white",
+                    ? "bg-[#1e5a6e] text-white"
+                    : "text-white/80 hover:bg-white/10 hover:text-white",
                 )}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -161,9 +158,8 @@ export function AppShell({
         </nav>
       </div>
 
-      {/* Footer user card */}
       <div className="relative z-10 border-t border-white/10 p-4">
-        <div className="flex items-center justify-between gap-2 px-1 py-1">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2.5">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#6ba7a0] text-xs font-semibold text-[#0d2b45]">
               {getInitials(user.full_name)}
@@ -184,21 +180,14 @@ export function AppShell({
             <LogOut className="h-4 w-4" />
           </button>
         </div>
-        <p className="mt-2 px-1 text-[10px] tracking-widest text-[#b7d4e6]/60 uppercase">
-          — DOXA / PILOTAGE
-        </p>
       </div>
     </div>
   );
 
   return (
     <div className="flex min-h-screen bg-[#f7f9fb] text-[#0d2b45]">
-      {/* Desktop sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-dashed border-[#b7d4e6]/25 md:block">
-        {sidebarContent}
-      </aside>
+      <aside className="hidden w-64 shrink-0 md:block">{sidebarContent}</aside>
 
-      {/* Mobile sidebar */}
       {mobileNavOpen && (
         <div className="fixed inset-0 z-40 flex md:hidden">
           <div className="fixed inset-0 bg-black/45" onClick={() => setMobileNavOpen(false)} />
@@ -216,9 +205,8 @@ export function AppShell({
         </div>
       )}
 
-      {/* Main area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-[#e2e8f0] bg-white px-4 sm:px-6">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-[#e2e8f0] bg-white px-4 sm:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -228,20 +216,18 @@ export function AppShell({
             >
               <Menu className="h-5 w-5" />
             </button>
-            <div className="flex items-center gap-2 truncate text-xs sm:text-sm">
+            <div className="flex items-center gap-2 truncate text-sm">
               <span className="text-[#5b6b7a]">{spaceName}</span>
-              <span className="text-[#94a3b8]">&gt;</span>
+              <span className="text-[#cbd5e1]">/</span>
               <span className="truncate font-semibold text-[#0d2b45]">{currentNavLabel}</span>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5">
-            <div className="hidden items-center gap-1.5 rounded-full border border-[#e2e8f0] bg-[#f7f9fb] px-3 py-1 text-xs font-medium text-[#0d2b45] sm:inline-flex">
-              <UserCheck className="h-3.5 w-3.5 text-[#1e5a6e]" />
+            <span className="hidden rounded-full border border-[#e2e8f0] bg-[#f7f9fb] px-3 py-1 text-xs font-medium text-[#5b6b7a] sm:inline-flex">
               {ROLE_LABELS[user.role]}
-            </div>
+            </span>
 
-            {/* Notifications */}
             <div className="relative">
               <Button
                 type="button"
@@ -310,7 +296,7 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="mx-auto w-full max-w-6xl flex-1 p-5 sm:p-8">{children}</main>
       </div>
 
       <AiAssistantDrawer open={aiOpen} onClose={() => setAiOpen(false)} role={user.role} />

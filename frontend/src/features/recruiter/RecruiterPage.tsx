@@ -145,16 +145,12 @@ export function RecruiterPage() {
         {/* TAB 1: PORTEFEUILLE D'OFFRES (Figma 135:6784) */}
         {tab === "portfolio" && (
           <div className="space-y-5">
-            <div className="space-y-1">
-              <p className="text-[11px] font-semibold tracking-widest text-[#1e5a6e] uppercase">
-                TALENT ACQUISITION · RECRUTEMENT ACTIF
-              </p>
+            <div>
               <h1 className="text-2xl font-semibold tracking-tight text-[#0d2b45]">
                 Portefeuille d&apos;offres
               </h1>
-              <p className="text-sm text-[#5b6b7a]">
-                Pilotez l&apos;avancement de chaque campagne, le volume de CV traités et la clôture
-                des accès évaluateurs.
+              <p className="mt-0.5 text-sm text-[#5b6b7a]">
+                Suivez l&apos;avancement de vos campagnes et gérez la clôture des offres.
               </p>
             </div>
 
@@ -247,9 +243,6 @@ export function RecruiterPage() {
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] font-semibold tracking-widest text-[#1e5a6e] uppercase">
-                    TALENT ACQUISITION · RÉDACTION & DIFFUSION
-                  </span>
                   <Badge className="bg-emerald-50 text-emerald-800 hover:bg-emerald-50">
                     v1.0 · Figée
                   </Badge>
@@ -258,7 +251,7 @@ export function RecruiterPage() {
                   </Badge>
                 </div>
                 <h1 className="text-2xl font-semibold tracking-tight text-[#0d2b45]">
-                  Fiche de poste & Stratégie · {currentOffer.current_version?.title}
+                  Fiche & Stratégie · {currentOffer.current_version?.title}
                 </h1>
               </div>
               <Button
@@ -393,15 +386,12 @@ export function RecruiterPage() {
         {/* TAB 3: PRÉSÉLECTION & RAG (Figma 135:6490) */}
         {tab === "screening" && (
           <div className="space-y-5">
-            <div className="space-y-1">
-              <p className="text-[11px] font-semibold tracking-widest text-[#1e5a6e] uppercase">
-                TALENT ACQUISITION · ANALYSE DOCUMENTAIRE
-              </p>
+            <div>
               <h1 className="text-2xl font-semibold tracking-tight text-[#0d2b45]">
                 Présélection · {currentOffer?.current_version?.title ?? "Offre active"}
               </h1>
-              <p className="text-sm text-[#5b6b7a]">
-                Recherche sémantique RAG sur CV, lettres et diplômes.
+              <p className="mt-0.5 text-sm text-[#5b6b7a]">
+                Consultez les dossiers et recherchez dans les CV par critères métier.
               </p>
             </div>
 
@@ -596,16 +586,12 @@ export function RecruiterPage() {
         {/* TAB 4: SYNTHÈSE DES ÉVALUATIONS (Figma 135:6314) */}
         {tab === "synthesis" && (
           <div className="space-y-5">
-            <div className="space-y-1">
-              <p className="text-[11px] font-semibold tracking-widest text-[#1e5a6e] uppercase">
-                TALENT ACQUISITION · TRANSMISSION
-              </p>
+            <div>
               <h1 className="text-2xl font-semibold tracking-tight text-[#0d2b45]">
                 Synthèse des évaluations · {currentOffer?.current_version?.title}
               </h1>
-              <p className="text-sm text-[#5b6b7a]">
-                Consolidation des scores officiels et statuts d&apos;entretiens avant transmission à
-                la DRH.
+              <p className="mt-0.5 text-sm text-[#5b6b7a]">
+                Scores officiels consolidés avant transmission à la DRH.
               </p>
             </div>
 

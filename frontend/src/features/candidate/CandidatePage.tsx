@@ -7,7 +7,6 @@ import {
   Clock,
   Flag,
   Info,
-  Layers,
   Link2Off,
   MapPin,
 } from "lucide-react";
@@ -19,6 +18,7 @@ import {
 } from "@/api/candidate";
 import { ApiError } from "@/api/client";
 import type { ApplicationStatus } from "@/api/enums";
+import { DoxaLogo } from "@/components/DoxaBrand";
 import { ErrorState, LoadingState } from "@/components/StateViews";
 import { INTERVIEW_TYPE_LABELS, StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -126,20 +126,11 @@ export function CandidatePage() {
 
   return (
     <div className="min-h-screen bg-[#f7f9fb] pb-12 text-[#0d2b45]">
-      {/* Minimal mobile-first header (Figma 124:233) */}
+      {/* Minimal mobile-first header */}
       <header className="border-b border-[#e2e8f0] bg-white px-4 py-3">
         <div className="mx-auto flex max-w-md items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#6ba7a0] text-[#0d2b45]">
-              <Layers className="h-4 w-4" />
-            </div>
-            <span className="text-base font-semibold tracking-tight text-[#0d2b45] lowercase">
-              doxa
-            </span>
-          </div>
-          <span className="rounded-full border border-[#e2e8f0] bg-[#f7f9fb] px-2.5 py-0.5 font-mono text-[11px] text-[#5b6b7a]">
-            /c/{token}
-          </span>
+          <DoxaLogo darkText />
+          <span className="text-xs text-[#5b6b7a]">Suivi de candidature</span>
         </div>
       </header>
 
@@ -168,12 +159,9 @@ export function CandidatePage() {
               <Card className="rounded-2xl border-[#e2e8f0] bg-white shadow-xs">
                 <CardContent className="space-y-1.5 p-4">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold tracking-widest text-[#1e5a6e] uppercase">
-                      SUIVI DE CANDIDATURE
-                    </span>
+                    <h2 className="text-lg font-semibold text-[#0d2b45]">{app.offer_title}</h2>
                     <StatusBadge status={app.status} />
                   </div>
-                  <h2 className="text-xl font-semibold text-[#0d2b45]">{app.offer_title}</h2>
                   <p className="text-xs text-[#5b6b7a]">
                     {data.candidate_name} · {data.candidate_email}
                   </p>
@@ -183,8 +171,8 @@ export function CandidatePage() {
               {/* 4-step timeline card */}
               <Card className="rounded-2xl border-[#e2e8f0] bg-white shadow-xs">
                 <CardContent className="space-y-3 p-4">
-                  <p className="text-[11px] font-semibold tracking-widest text-[#1e5a6e] uppercase">
-                    AVANCEMENT
+                  <p className="text-xs font-semibold text-[#0d2b45]">
+                    Avancement
                   </p>
                   <ol className="grid grid-cols-4 gap-2 text-center">
                     {CANDIDATE_STEPS.map((label, idx) => {

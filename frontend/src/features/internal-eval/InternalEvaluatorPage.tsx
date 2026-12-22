@@ -194,11 +194,11 @@ export function InternalEvaluatorPage() {
 
             {/* AI quick-action box */}
             <Card className="rounded-2xl border-[#e2e8f0] bg-white">
-              <CardContent className="space-y-3 p-4">
-                <div className="inline-flex items-center gap-1.5 rounded-full bg-[#eef3f7] px-3 py-1 text-xs font-medium text-[#0d2b45]">
+              <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0d2b45]">
                   <Sparkles className="h-3.5 w-3.5 text-[#1e5a6e]" />
-                  Assistance IA (F16, F17) — validation humaine requise
-                </div>
+                  Raccourcis de planification assistée
+                </span>
                 <div className="flex flex-wrap gap-2">
                   <Button
                     type="button"
@@ -361,8 +361,8 @@ export function InternalEvaluatorPage() {
                     SH
                   </div>
                   <div>
-                    <p className="text-[11px] font-semibold tracking-wider text-[#1e5a6e] uppercase">
-                      CANDIDAT PRÉSÉLECTIONNÉ ACTIF
+                    <p className="text-xs font-medium text-[#1e5a6e]">
+                      Candidat présélectionné
                     </p>
                     <p className="text-sm font-semibold text-[#0d2b45]">{selectedCandidate}</p>
                   </div>

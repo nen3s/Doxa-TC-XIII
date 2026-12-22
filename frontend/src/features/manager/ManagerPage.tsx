@@ -291,18 +291,13 @@ export function ManagerPage() {
 
         {tab === "dashboard" && (
           <div className="space-y-6">
-            {/* Header row matching Figma 129:4604 */}
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="space-y-1">
-                <p className="text-[11px] font-semibold tracking-widest text-[#1e5a6e] uppercase">
-                  ESPACE MANAGER · PILOTAGE
-                </p>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
                 <h1 className="text-2xl font-semibold tracking-tight text-[#0d2b45]">
                   Mes demandes
                 </h1>
-                <p className="text-sm text-[#5b6b7a]">
-                  Suivez l&apos;avancement de vos besoins en recrutement et répondez aux demandes de
-                  précisions de la DRH.
+                <p className="mt-0.5 text-sm text-[#5b6b7a]">
+                  Suivez vos recrutements et répondez aux demandes de la DRH.
                 </p>
               </div>
               <Button
@@ -402,7 +397,7 @@ export function ManagerPage() {
             <Card className="rounded-2xl border-[#e2e8f0] bg-white">
               <CardHeader className="pb-3">
                 <CardTitle className="text-base font-semibold text-[#0d2b45]">
-                  Suivi des demandes (stepper 9 étapes)
+                  Avancement des demandes
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -478,15 +473,11 @@ export function ManagerPage() {
             <CardHeader>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <p className="text-[11px] font-semibold tracking-widest text-[#1e5a6e] uppercase">
-                    ESPACE MANAGER · ÉTAPE 1
-                  </p>
-                  <CardTitle className="mt-0.5 text-xl text-[#0d2b45]">
+                  <CardTitle className="text-xl text-[#0d2b45]">
                     {editingRequest ? `Modifier : ${editingRequest.title}` : "Exprimer un besoin"}
                   </CardTitle>
                   <CardDescription className="text-[#5b6b7a]">
-                    Distinguez les compétences indispensables des acquérables et proposez la grille
-                    (100 %).
+                    Précisez les compétences et la grille d&apos;évaluation (100 %).
                   </CardDescription>
                 </div>
                 <Button
@@ -808,16 +799,12 @@ export function ManagerPage() {
 
         {tab === "validation" && (
           <div className="space-y-6">
-            <div className="space-y-1">
-              <p className="text-[11px] font-semibold tracking-widest text-[#1e5a6e] uppercase">
-                ESPACE MANAGER · ÉTAPE 9
-              </p>
+            <div>
               <h1 className="text-2xl font-semibold tracking-tight text-[#0d2b45]">
                 Dossiers & Validation finale
               </h1>
-              <p className="text-sm text-[#5b6b7a]">
-                Votre accord seul ne clôture pas le recrutement : validation conjointe requise avec
-                la DRH.
+              <p className="mt-0.5 text-sm text-[#5b6b7a]">
+                Validation conjointe requise avec la DRH pour clôturer le recrutement.
               </p>
             </div>
 

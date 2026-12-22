@@ -58,25 +58,19 @@ export function LoginPage() {
     <div className="flex min-h-screen flex-col bg-[#f7f9fb] lg:flex-row">
       {/* Left hero panel — Deep Ocean #0d2b45 */}
       <aside
-        className="relative flex flex-col justify-between overflow-hidden border-b border-dashed border-[#b7d4e6]/25 bg-[#0d2b45] px-8 py-10 text-white lg:w-1/2 lg:border-b-0 lg:border-r lg:px-12 lg:py-12"
+        className="relative flex flex-col justify-between overflow-hidden bg-[#0d2b45] px-8 py-10 text-white lg:w-1/2 lg:px-14 lg:py-12"
         style={{
           backgroundImage:
-            "radial-gradient(circle at 100% 100%, rgba(30, 90, 110, 0.45) 0%, rgba(30, 90, 110, 0) 65%)",
+            "radial-gradient(circle at 100% 100%, rgba(30, 90, 110, 0.4) 0%, rgba(30, 90, 110, 0) 65%)",
         }}
       >
-        {/* Topographic contour lines spanning bottom-right */}
-        <TopographicLines className="pointer-events-none absolute right-0 bottom-12 left-0 h-56 w-full opacity-95" />
+        <TopographicLines className="pointer-events-none absolute right-0 bottom-8 left-0 h-44 w-full opacity-90" />
 
         <div className="relative z-10">
-          <DoxaLogo size="lg" />
+          <DoxaLogo size="lg" layout="stacked" />
         </div>
 
-        <div className="relative z-10 my-12 max-w-[460px] space-y-5">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-medium tracking-[1.2px] text-[#b7d4e6] uppercase">
-            <Lock className="h-3 w-3" />
-            ESPACE INTERNE
-          </div>
-
+        <div className="relative z-10 my-14 max-w-[440px] space-y-4">
           <h1 className="text-[36px] leading-[1.12] font-semibold tracking-[-0.025em] text-white sm:text-[42px]">
             Le recrutement,
             <br />
@@ -85,16 +79,12 @@ export function LoginPage() {
             à la décision.
           </h1>
 
-          <p className="max-w-sm text-[14px] leading-[22px] text-[#b7d4e6]/90">
+          <p className="max-w-sm text-[14px] leading-[22px] text-[#b7d4e6]/85">
             Suivez vos recrutements et coordonnez vos décisions dans un espace partagé.
           </p>
         </div>
 
-        <div className="relative z-10 border-t border-white/10 pt-4">
-          <p className="text-[11px] font-medium tracking-[1.2px] text-[#b7d4e6]/75 uppercase">
-            — DOXA / PILOTAGE DU RECRUTEMENT
-          </p>
-        </div>
+        <div className="relative z-10 h-4 border-t border-white/10" />
       </aside>
 
       {/* Right form panel */}
@@ -112,7 +102,7 @@ export function LoginPage() {
             </p>
           </div>
 
-          <div className="rounded-[16px] border border-[#e2e8f0] bg-white p-6 shadow-[0_4px_24px_-8px_rgba(13,43,69,0.08)]">
+          <div className="rounded-[16px] border border-[#e2e8f0] bg-white p-6 shadow-[0_4px_24px_-8px_rgba(13,43,69,0.06)]">
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
               <div className="space-y-1.5">
                 <Label htmlFor="email" className="text-[13px] font-medium text-[#0d2b45]">
@@ -123,7 +113,7 @@ export function LoginPage() {
                   <Input
                     id="email"
                     type="email"
-                    placeholder="nom@entreprise.fr"
+                    placeholder="nom@entreprise.dz"
                     autoComplete="email"
                     className="h-11 rounded-[12px] border-[#e2e8f0] bg-[#f7f9fb] pl-10 text-sm text-[#0d2b45] placeholder:text-[#5b6b7a]"
                     {...register("email")}
@@ -193,7 +183,7 @@ export function LoginPage() {
           {DEMO_MODE && demoOpen && (
             <div className="space-y-2 rounded-[12px] border border-[#e2e8f0] bg-white p-3.5 shadow-xs">
               <p className="text-center text-[11px] font-medium text-[#5b6b7a]">
-                Accès rapide démo (sans backend)
+                Accès rapide démo
               </p>
               <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                 {DEMO_ACCOUNTS.map((acc) => (
@@ -212,7 +202,7 @@ export function LoginPage() {
                   to="/c/demo-token"
                   className="inline-flex h-8 items-center justify-start rounded-md border border-[#e2e8f0] bg-white px-3 text-xs font-medium text-[#1e5a6e] hover:bg-[#eef3f7]"
                 >
-                  Candidat (/c)
+                  Candidat
                 </Link>
               </div>
             </div>
@@ -220,22 +210,19 @@ export function LoginPage() {
         </div>
 
         <div className="mx-auto flex w-full max-w-[420px] items-center justify-between pt-6 text-xs text-[#5b6b7a]">
-          <span>Doxa · Plateforme de recrutement</span>
-          <div className="flex items-center gap-3">
-            {DEMO_MODE && (
-              <button
-                type="button"
-                onClick={() => setDemoOpen((o) => !o)}
-                className="inline-flex items-center gap-1 font-medium text-[#1e5a6e] hover:underline"
-              >
-                Accès démo
-                <ChevronDown
-                  className={`h-3 w-3 transition-transform ${demoOpen ? "rotate-180" : ""}`}
-                />
-              </button>
-            )}
-            <span className="font-medium text-[#0d2b45]">Besoin d&apos;aide ?</span>
-          </div>
+          <span className="font-medium text-[#0d2b45]">Besoin d&apos;aide ?</span>
+          {DEMO_MODE && (
+            <button
+              type="button"
+              onClick={() => setDemoOpen((o) => !o)}
+              className="inline-flex items-center gap-1 font-medium text-[#1e5a6e] hover:underline"
+            >
+              Accès démo
+              <ChevronDown
+                className={`h-3 w-3 transition-transform ${demoOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+          )}
         </div>
       </main>
     </div>

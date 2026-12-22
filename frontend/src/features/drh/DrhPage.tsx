@@ -268,16 +268,12 @@ export function DrhPage() {
         {/* TAB 1: TABLEAU DE BORD (Figma 135:6105) */}
         {tab === "dashboard" && (
           <div className="space-y-6">
-            <div className="space-y-1">
-              <p className="text-[11px] font-semibold tracking-widest text-[#1e5a6e] uppercase">
-                DIRECTION RH · VUE D&apos;ENSEMBLE
-              </p>
+            <div>
               <h1 className="text-2xl font-semibold tracking-tight text-[#0d2b45]">
-                File de traitement DRH
+                Tableau de bord DRH
               </h1>
-              <p className="text-sm text-[#5b6b7a]">
-                Pilotez les demandes à examiner, les stratégies de sourcing, les décisions finales
-                et les alertes de divergence.
+              <p className="mt-0.5 text-sm text-[#5b6b7a]">
+                Demandes à examiner, stratégies de sourcing et décisions finales.
               </p>
             </div>
 
@@ -409,13 +405,10 @@ export function DrhPage() {
               <div key={req.id} className="space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p className="text-[11px] font-semibold tracking-widest text-[#1e5a6e] uppercase">
-                      INSTRUCTION DRH · DEMANDE #{req.id.toUpperCase()}
-                    </p>
-                    <h1 className="mt-0.5 text-2xl font-semibold tracking-tight text-[#0d2b45]">
-                      Examen de la demande · {req.title}
+                    <h1 className="text-2xl font-semibold tracking-tight text-[#0d2b45]">
+                      {req.title}
                     </h1>
-                    <p className="text-sm text-[#5b6b7a]">
+                    <p className="mt-0.5 text-sm text-[#5b6b7a]">
                       {req.department} · {req.locations.join(" / ")} · {req.headcount} poste(s)
                     </p>
                   </div>
@@ -532,14 +525,11 @@ export function DrhPage() {
               <div key={st.offerId} className="space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p className="text-[11px] font-semibold tracking-widest text-[#1e5a6e] uppercase">
-                      SOURCING & DIFFUSION · VALIDATION
-                    </p>
-                    <h1 className="mt-0.5 text-2xl font-semibold tracking-tight text-[#0d2b45]">
-                      Validation de stratégie · {st.title}
+                    <h1 className="text-2xl font-semibold tracking-tight text-[#0d2b45]">
+                      Stratégie · {st.title}
                     </h1>
-                    <p className="text-sm text-[#5b6b7a]">
-                      Proposée par {st.recruiter} · Fiche de poste v1.0 · {st.locations}.
+                    <p className="mt-0.5 text-sm text-[#5b6b7a]">
+                      Proposée par {st.recruiter} · {st.locations}
                     </p>
                   </div>
                   <StatusBadge
@@ -632,15 +622,11 @@ export function DrhPage() {
           <div className="space-y-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className="text-[11px] font-semibold tracking-widest text-[#1e5a6e] uppercase">
-                  ARBITRAGE FINAL · COMPARATEUR
-                </p>
-                <h1 className="mt-0.5 text-2xl font-semibold tracking-tight text-[#0d2b45]">
+                <h1 className="text-2xl font-semibold tracking-tight text-[#0d2b45]">
                   Centre de décision · Analyste Données Bancaires
                 </h1>
-                <p className="text-sm text-[#5b6b7a]">
-                  Comparateur des finalistes (scores officiels pondérés) et validation conjointe
-                  DRH / Manager.
+                <p className="mt-0.5 text-sm text-[#5b6b7a]">
+                  Scores officiels pondérés et validation conjointe DRH / Manager.
                 </p>
               </div>
               <div className="flex items-center gap-2 rounded-full border border-[#e2e8f0] bg-white px-3.5 py-1.5 text-xs">
@@ -770,16 +756,12 @@ export function DrhPage() {
         {/* TAB 5: JOURNAL D'AUDIT (Figma 135:5724) */}
         {tab === "audit" && (
           <div className="space-y-6">
-            <div className="space-y-1">
-              <p className="text-[11px] font-semibold tracking-widest text-[#1e5a6e] uppercase">
-                CONFORMITÉ & TRAÇABILITÉ · RGPD
-              </p>
+            <div>
               <h1 className="text-2xl font-semibold tracking-tight text-[#0d2b45]">
                 Journal d&apos;audit et rétention
               </h1>
-              <p className="text-sm text-[#5b6b7a]">
-                Traçabilité horodatée des décisions, versions de fiches de poste et cycle de purge
-                des candidatures.
+              <p className="mt-0.5 text-sm text-[#5b6b7a]">
+                Historique horodaté des décisions, versions de fiches et rétention des dossiers.
               </p>
             </div>
 

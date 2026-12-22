@@ -149,20 +149,15 @@ export function AiAssistantDrawer({
 
   return (
     <div className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-[#e2e8f0] bg-white shadow-2xl">
-      {/* Deep Ocean header (Figma 124:393) */}
-      <div className="flex items-start justify-between bg-[#0d2b45] px-4 py-3.5 text-white">
-        <div className="flex items-start gap-2.5">
-          <div className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-lg bg-[#6ba7a0] text-[#0d2b45]">
+      {/* Deep Ocean header */}
+      <div className="flex items-center justify-between bg-[#0d2b45] px-4 py-3.5 text-white">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#6ba7a0] text-[#0d2b45]">
             <Sparkles className="h-4 w-4" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <p className="text-sm font-semibold">Assistant IA Doxa</p>
-              <span className="rounded-md bg-white/15 px-1.5 py-0.5 text-[10px] font-medium text-[#b7d4e6]">
-                HITL
-              </span>
-            </div>
-            <p className="text-[11px] text-[#b7d4e6]/85">Rôle : {ROLE_LABELS[role]}</p>
+            <p className="text-sm font-semibold">Assistant Doxa</p>
+            <p className="text-[11px] text-[#b7d4e6]/85">{ROLE_LABELS[role]}</p>
           </div>
         </div>
         <button
@@ -176,9 +171,8 @@ export function AiAssistantDrawer({
       </div>
 
       {/* Mandatory transparency bar */}
-      <div className="flex items-center justify-between border-b border-[#e2e8f0] bg-[#eef3f7] px-4 py-2 text-[11px] text-[#0d2b45]">
-        <span className="font-medium">Assistance IA — ne remplace pas la décision humaine</span>
-        <span className="text-[#5b6b7a]">RAG v2</span>
+      <div className="border-b border-[#e2e8f0] bg-[#eef3f7] px-4 py-2 text-[11px] font-medium text-[#0d2b45]">
+        Assistance IA — ne remplace pas la décision humaine
       </div>
 
       {/* Quick prompts */}
@@ -259,9 +253,6 @@ export function AiAssistantDrawer({
                   <p className="font-semibold text-[#0d2b45]">
                     Confirmation requise avant modification
                   </p>
-                  <Badge variant="outline" className="border-[#1e5a6e]/30 bg-white text-[10px]">
-                    HITL · Audit tracé
-                  </Badge>
                 </div>
                 <p className="text-[11px] text-[#5b6b7a]">{turn.response.proposed_action.summary}</p>
 
