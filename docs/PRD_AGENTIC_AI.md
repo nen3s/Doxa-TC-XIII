@@ -30,7 +30,7 @@ flowchart TD
 
     ORCH --> A1["Agent 1 : Besoin & Fiche [P1 léger]<br/>(MANAGER / RECRUITER)"]
     ORCH --> A2["Agent 2 : RAG & Présélection [P0]<br/>(RECRUITER / OP_EVAL assigné)"]
-    ORCH --> A3["Agent 3 : Planification & Reprog. [P0]<br/>(INTERNAL_EVAL / RECRUITER signalement)"]
+    ORCH --> A3["Agent 3 : Planification & Reprog. [P0]<br/>(INTERNAL_EVAL uniquement ;<br/>OP_EVAL signalement)"]
     ORCH --> A4["Agent 4 : Questions [P0] & Divergences [P1]<br/>(OP_EVAL / DRH / RECRUITER)"]
 
     A2 --> RAG_API["Backend /ai-tools/rag/search"]
@@ -46,7 +46,7 @@ flowchart TD
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
 | **Agent 1** (Besoin & Fiche) | ✓ (Besoin) | Lecture | ✓ (Offre) | ✗ | ✗ | ✗ |
 | **Agent 2** (RAG CV) | ✗ | ✓ (synthèse) | ✓ (ses offres) | ✗ | ✓ *(ses candidats & offre `OPEN`)* | ✗ |
-| **Agent 3** (Planif. / Reprog.) | ✗ | ✗ | Signalement seul | **✓ (complet)** | Signalement seul | ✗ |
+| **Agent 3** (Planif. / Reprog.) | ✗ | ✗ | Lecture (notifié) | **✓ (exclusif)** | Signalement seul | ✗ |
 | **Agent 4** (Questions / Divergences) | ✗ | ✓ (Divergences) | ✓ (Divergences) | ✓ (Questions) | ✓ (Questions) | ✗ |
 
 ---
