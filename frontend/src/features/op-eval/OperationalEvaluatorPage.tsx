@@ -1,23 +1,171 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Calendar, CheckCircle2, Clock, Lock, Sparkles, UserX } from "lucide-react";
+import { ApiError } from "@/api/client";
 import type { Recommendation } from "@/api/enums";
-import { listApplicationEvaluations, upsertEvaluation } from "@/api/evaluations";
+import {
+  getEvaluationDossier,
+  upsertEvaluation,
+  type EvaluationDossier,
+} from "@/api/evaluations";
 import { listInterviews, markMyUnavailability } from "@/api/interviews";
+import type { Interview } from "@/api/types";
+import { useAuth } from "@/auth/AuthContext";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmModal } from "@/components/ConfirmModal";
-import { INTERVIEW_TYPE_LABELS } from "@/components/StatusBadge";
-import { Badge } from "@/components/ui/badge";
+import { EmptyState, ErrorState, LoadingState } from "@/components/StateViews";
+import { INTERVIEW_TYPE_LABELS, StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
-const FROZEN_CRITERIA = [
-  { id: "c1", label: "1. Technique · Power BI & SQL en production (50 %)", weight: 50, max_score: 20 },
-  { id: "c2", label: "2. Raisonnement · Analyse & diagnostic (30 %)", weight: 30, max_score: 20 },
-];
+/** Grille figée d'un entretien. Le score officiel est calculé par le Backend, jamais ici. */
+function EvaluationForm({
+  interview,
+  dossier,
+  onSaved,
+}: {
+  interview: Interview;
+  dossier: EvaluationDossier;
+  onSaved: (message: string) => void;
+}) {
+  const queryClient = useQueryClient();
+  const saved = dossier.evaluation;
+  const [scores, setScores] = useState<Record<string, string>>(() =>
+    Object.fromEntries((saved?.scores ?? []).map((s) => [s.criterion_id, String(s.score)])),
+  );
+  const [overallComment, setOverallComment] = useState(saved?.overall_comment ?? "");
+  const [recommendation, setRecommendation] = useState<Recommendation | "">(
+    saved?.recommendation ?? "",
+  );
+
+  const isValid = (value: string | undefined, max: number) =>
+    value !== undefined && value !== "" && Number(value) >= 0 && Number(value) <= max;
+  const filled = dossier.criteria.filter((c) => (scores[c.id] ?? "") !== "");
+  const canSave = filled.length > 0 && filled.every((c) => isValid(scores[c.id], c.max_score));
+  const interviewHeld = interview.status === "CONFIRMED" || interview.status === "COMPLETED";
+  const canSubmit =
+    canSave &&
+    filled.length === dossier.criteria.length &&
+    overallComment.trim() !== "" &&
+    recommendation !== "" &&
+    interviewHeld;
+
+  const saveMutation = useMutation({
+    mutationFn: (submit: boolean) =>
+      upsertEvaluation(interview.id, {
+        submit,
+        overall_comment: overallComment.trim() || null,
+        recommendation: recommendation || null,
+        scores: filled.map((c) => ({ criterion_id: c.id, score: Number(scores[c.id]) })),
+      }),
+    onSuccess: (_, submit) => {
+      queryClient.invalidateQueries({ queryKey: ["op-eval-dossier", interview.id] });
+      queryClient.invalidateQueries({ queryKey: ["op-eval-interviews"] });
+      onSaved(submit ? "Grille d'évaluation soumise avec succès." : "Brouillon enregistré.");
+    },
+  });
+
+  return (
+    <CardContent className="space-y-4">
+      {saved?.status === "SUBMITTED" && (
+        <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+          Évaluation déjà soumise. Une nouvelle soumission la remplace.
+        </p>
+      )}
+      {dossier.criteria.map((c) => (
+        <div
+          key={c.id}
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e2e8f0] p-4"
+        >
+          <Label htmlFor={`score-${c.id}`} className="text-sm font-medium text-[#0d2b45]">
+            {c.label} ({c.weight} %)
+          </Label>
+          <div className="flex items-center gap-2 text-xs text-[#5b6b7a]">
+            <Input
+              id={`score-${c.id}`}
+              type="number"
+              min={0}
+              max={c.max_score}
+              step="0.5"
+              value={scores[c.id] ?? ""}
+              aria-invalid={(scores[c.id] ?? "") !== "" && !isValid(scores[c.id], c.max_score)}
+              onChange={(e) => setScores((prev) => ({ ...prev, [c.id]: e.target.value }))}
+              className="h-8 w-20 rounded-lg bg-[#f7f9fb] text-center text-xs font-semibold"
+            />
+            / {c.max_score}
+          </div>
+        </div>
+      ))}
+
+      <div className="space-y-1.5">
+        <Label htmlFor="overall-comment" className="text-xs font-semibold text-[#0d2b45]">
+          Observations libres
+        </Label>
+        <Textarea
+          id="overall-comment"
+          rows={3}
+          value={overallComment}
+          onChange={(e) => setOverallComment(e.target.value)}
+          className="rounded-xl bg-[#f7f9fb] text-sm"
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="recommendation" className="text-xs font-semibold text-[#0d2b45]">
+          Appréciation globale
+        </Label>
+        <select
+          id="recommendation"
+          value={recommendation}
+          onChange={(e) => setRecommendation(e.target.value as Recommendation | "")}
+          className="flex h-10 w-full rounded-xl border border-[#e2e8f0] bg-[#f7f9fb] px-3 text-sm"
+        >
+          <option value="">Choisir…</option>
+          <option value="STRONG_YES">Très favorable</option>
+          <option value="YES">Favorable</option>
+          <option value="MAYBE">Mitigé</option>
+          <option value="NO">Défavorable</option>
+        </select>
+      </div>
+
+      {!canSubmit && (
+        <p className="text-xs text-[#5b6b7a]">
+          {interviewHeld
+            ? "Pour soumettre : une note par critère, une observation et une appréciation."
+            : "La soumission s'ouvre quand le candidat a confirmé son créneau."}
+        </p>
+      )}
+      {saveMutation.isError && (
+        <p role="alert" className="text-sm text-red-700">
+          Enregistrement impossible : {saveMutation.error.message}
+        </p>
+      )}
+
+      <div className="flex flex-wrap justify-end gap-2 pt-2">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={!canSave || saved?.status === "SUBMITTED" || saveMutation.isPending}
+          onClick={() => saveMutation.mutate(false)}
+          className="rounded-xl border-[#e2e8f0]"
+        >
+          Enregistrer brouillon
+        </Button>
+        <Button
+          type="button"
+          onClick={() => saveMutation.mutate(true)}
+          disabled={!canSubmit || saveMutation.isPending}
+          className="rounded-xl bg-[#1e5a6e] text-white hover:bg-[#164656]"
+        >
+          Soumettre l&apos;évaluation
+        </Button>
+      </div>
+    </CardContent>
+  );
+}
 
 export function OperationalEvaluatorPage() {
   const queryClient = useQueryClient();
@@ -25,11 +173,10 @@ export function OperationalEvaluatorPage() {
   const [dossierTab, setDossierTab] = useState<"skills" | "cv" | "requirements">("skills");
   const [unavailOpen, setUnavailOpen] = useState(false);
   const [simulateClosed, setSimulateClosed] = useState(false);
-  const [scores, setScores] = useState<Record<string, number>>({ c1: 17, c2: 16 });
-  const [overallComment, setOverallComment] = useState(
-    "Très bonne maîtrise technique et raisonnement structuré.",
-  );
-  const [recommendation, setRecommendation] = useState<Recommendation>("YES");
+  const [selectedId, setSelectedId] = useState<string>();
+  const [period, setPeriod] = useState({ start: "", end: "" });
+  const [unavailError, setUnavailError] = useState<string | null>(null);
+  const { user } = useAuth();
   const [banner, setBanner] = useState<string | null>(null);
 
   const interviewsQuery = useQuery({
@@ -37,31 +184,25 @@ export function OperationalEvaluatorPage() {
     queryFn: () => listInterviews(),
   });
 
-  const evalsQuery = useQuery({
-    queryKey: ["op-eval-questions", "app-1"],
-    queryFn: () => listApplicationEvaluations("app-1"),
+  // Les entretiens reprogrammés ou annulés ont été remplacés : il n'y a plus rien à y noter.
+  const interviews = (interviewsQuery.data ?? []).filter(
+    (iv) => iv.status !== "RESCHEDULED" && iv.status !== "CANCELLED_EVALUATOR",
+  );
+  const selected = interviews.find((iv) => iv.id === selectedId) ?? interviews[0];
+
+  const dossierQuery = useQuery({
+    queryKey: ["op-eval-dossier", selected?.id],
+    queryFn: () => getEvaluationDossier(selected!),
+    enabled: navTab === "dossier" && Boolean(selected),
+    retry: false,
   });
+  const dossier = dossierQuery.data;
+  const suggestedQuestions = dossier?.evaluation?.ai_suggested_questions ?? [];
+  const accessRevoked =
+    dossierQuery.error instanceof ApiError &&
+    dossierQuery.error.code === "OFFER_CLOSED_ACCESS_REVOKED";
 
-  const submitEvalMutation = useMutation({
-    mutationFn: () =>
-      upsertEvaluation("int-1", {
-        overall_comment: overallComment,
-        recommendation,
-        scores: FROZEN_CRITERIA.map((c) => ({
-          criterion_id: c.id,
-          score: scores[c.id] ?? 0,
-        })),
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["op-eval-questions", "app-1"] });
-      setBanner("Grille d'évaluation soumise avec succès.");
-    },
-  });
-
-  const interviews = interviewsQuery.data ?? [];
-  const suggestedQuestions = evalsQuery.data?.[0]?.ai_suggested_questions ?? [];
-
-  if (simulateClosed) {
+  if (simulateClosed || accessRevoked) {
     return (
       <AppShell
         title="Espace Évaluateur opérationnel"
@@ -90,6 +231,7 @@ export function OperationalEvaluatorPage() {
               variant="outline"
               onClick={() => {
                 setSimulateClosed(false);
+                setSelectedId(undefined);
                 setNavTab("agenda");
               }}
               className="rounded-xl border-[#e2e8f0] text-[#0d2b45]"
@@ -162,6 +304,16 @@ export function OperationalEvaluatorPage() {
             </div>
 
             <div className="space-y-3">
+              {interviewsQuery.isPending && <LoadingState label="Chargement de vos entretiens..." />}
+              {interviewsQuery.isError && (
+                <ErrorState
+                  message={interviewsQuery.error.message}
+                  onRetry={() => interviewsQuery.refetch()}
+                />
+              )}
+              {interviewsQuery.isSuccess && interviews.length === 0 && (
+                <EmptyState title="Aucun entretien à venir" />
+              )}
               {interviews.map((iv) => (
                 <Card key={iv.id} className="rounded-2xl border-[#e2e8f0] bg-white">
                   <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
@@ -180,17 +332,23 @@ export function OperationalEvaluatorPage() {
                           : "À confirmer"}
                       </span>
                       <p className="text-base font-semibold text-[#0d2b45]">
-                        {iv.candidate_name ?? "Candidat"} — Analyste Données Bancaires
+                        {iv.candidate_name ?? "Candidat"} — {iv.offer_title ?? "Offre"}
                       </p>
                       <p className="text-xs text-[#5b6b7a]">
                         Compétences assignées :{" "}
-                        {iv.evaluators.flatMap((e) => e.assigned_skills).join(" · ") ||
-                          "Power BI · SQL"}
+                        {iv.evaluators
+                          .filter((e) => e.evaluator_id === user?.id)
+                          .flatMap((e) => e.assigned_skills)
+                          .join(" · ") || "—"}
                       </p>
+                      <StatusBadge status={iv.status} />
                     </div>
                     <Button
                       type="button"
-                      onClick={() => setNavTab("dossier")}
+                      onClick={() => {
+                        setSelectedId(iv.id);
+                        setNavTab("dossier");
+                      }}
                       className="shrink-0 rounded-xl bg-[#1e5a6e] text-white hover:bg-[#164656]"
                     >
                       Ouvrir le dossier d&apos;évaluation
@@ -215,7 +373,9 @@ export function OperationalEvaluatorPage() {
                 ÉVALUATION TECHNIQUE · GRILLE OFFICIELLE
               </p>
               <h1 className="text-2xl font-semibold tracking-tight text-[#0d2b45]">
-                Sarah Boudiaf · Analyste Données Bancaires
+                {selected
+                  ? `${selected.candidate_name ?? "Candidat"} · ${selected.offer_title ?? "Offre"}`
+                  : "Aucun entretien à évaluer"}
               </h1>
 
               <div className="flex flex-wrap gap-2">
@@ -223,7 +383,7 @@ export function OperationalEvaluatorPage() {
                   [
                     { key: "skills", label: "Compétences qui ME sont assignées" },
                     { key: "cv", label: "CV & pièces" },
-                    { key: "requirements", label: "Exigences fiche (v1.0)" },
+                    { key: "requirements", label: `Exigences fiche (${dossier?.version || "—"})` },
                   ] as const
                 ).map((t) => (
                   <button
@@ -242,19 +402,21 @@ export function OperationalEvaluatorPage() {
               </div>
             </div>
 
-            {dossierTab === "cv" && (
-              <Card className="rounded-2xl border-[#e2e8f0] bg-white">
-                <CardContent className="p-4 text-xs leading-relaxed text-[#0d2b45]">
-                  2023–2025 : Analyste BI — Banque Extérieure. Création de 12 tableaux de bord Power
-                  BI de suivi du risque crédit et requêtage SQL avancé.
-                </CardContent>
-              </Card>
+            {dossierQuery.isLoading && <LoadingState label="Chargement du dossier..." />}
+            {dossierQuery.isError && (
+              <ErrorState
+                message={dossierQuery.error.message}
+                onRetry={() => dossierQuery.refetch()}
+              />
             )}
 
-            {dossierTab === "requirements" && (
+            {dossier && (
               <Card className="rounded-2xl border-[#e2e8f0] bg-white">
-                <CardContent className="p-4 text-xs text-[#0d2b45]">
-                  Indispensables : Power BI, SQL, Secteur bancaire. Acquérables : Python.
+                <CardContent className="p-4 text-xs leading-relaxed whitespace-pre-line text-[#0d2b45]">
+                  {dossierTab === "skills" &&
+                    (dossier.evaluation?.assigned_skills.join(" · ") || "Aucune compétence assignée.")}
+                  {dossierTab === "cv" && (dossier.cvText || "Texte du CV indisponible.")}
+                  {dossierTab === "requirements" && (dossier.qualifications || "Non renseignées.")}
                 </CardContent>
               </Card>
             )}
@@ -266,78 +428,14 @@ export function OperationalEvaluatorPage() {
                     Grille d&apos;évaluation standardisée (échelle / 20)
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
-                  {FROZEN_CRITERIA.map((c) => (
-                    <div
-                      key={c.id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e2e8f0] p-4"
-                    >
-                      <span className="text-sm font-medium text-[#0d2b45]">{c.label}</span>
-                      <div className="flex items-center gap-2">
-                        <Input
-                          type="number"
-                          min={0}
-                          max={c.max_score}
-                          value={scores[c.id] ?? 0}
-                          onChange={(e) =>
-                            setScores((prev) => ({ ...prev, [c.id]: Number(e.target.value) }))
-                          }
-                          className="h-8 w-16 rounded-lg bg-[#f7f9fb] text-center text-xs font-semibold"
-                        />
-                        <Badge className="rounded-lg bg-[#0d2b45] px-2.5 py-1 text-xs text-white">
-                          Note : {scores[c.id] ?? 0} / {c.max_score}
-                        </Badge>
-                      </div>
-                    </div>
-                  ))}
-
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-[#0d2b45]">
-                      Observations libres
-                    </Label>
-                    <Textarea
-                      rows={3}
-                      value={overallComment}
-                      onChange={(e) => setOverallComment(e.target.value)}
-                      className="rounded-xl bg-[#f7f9fb] text-sm"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-[#0d2b45]">
-                      Appréciation globale
-                    </Label>
-                    <select
-                      value={recommendation}
-                      onChange={(e) => setRecommendation(e.target.value as Recommendation)}
-                      className="flex h-10 w-full rounded-xl border border-[#e2e8f0] bg-[#f7f9fb] px-3 text-sm"
-                    >
-                      <option value="STRONG_YES">Très favorable</option>
-                      <option value="YES">Favorable</option>
-                      <option value="MAYBE">Mitigé</option>
-                      <option value="NO">Défavorable</option>
-                    </select>
-                  </div>
-
-                  <div className="flex flex-wrap justify-end gap-2 pt-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setBanner("Brouillon enregistré localement.")}
-                      className="rounded-xl border-[#e2e8f0]"
-                    >
-                      Enregistrer brouillon
-                    </Button>
-                    <Button
-                      type="button"
-                      onClick={() => submitEvalMutation.mutate()}
-                      disabled={submitEvalMutation.isPending}
-                      className="rounded-xl bg-[#1e5a6e] text-white hover:bg-[#164656]"
-                    >
-                      Soumettre l&apos;évaluation
-                    </Button>
-                  </div>
-                </CardContent>
+                {selected && dossier && (
+                  <EvaluationForm
+                    key={selected.id}
+                    interview={selected}
+                    dossier={dossier}
+                    onSaved={setBanner}
+                  />
+                )}
               </Card>
 
               <div className="lg:col-span-4">
@@ -355,6 +453,12 @@ export function OperationalEvaluatorPage() {
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-3">
+                    {suggestedQuestions.length === 0 && (
+                      <p className="text-xs text-[#5b6b7a]">
+                        Aucune question. Demandez à l&apos;assistant : « Prépare mes questions pour{" "}
+                        {selected?.candidate_name ?? "ce candidat"} ».
+                      </p>
+                    )}
                     {suggestedQuestions.map((q, idx) => (
                       <div
                         key={idx}
@@ -384,14 +488,49 @@ export function OperationalEvaluatorPage() {
         requireReason
         reasonPlaceholder="Ex. Empêchement client mardi matin..."
         onConfirm={async (reason) => {
-          await markMyUnavailability(reason);
+          const [start, end] = [new Date(period.start), new Date(period.end)];
+          if (!(start < end)) {
+            setUnavailError("Indiquez un début et une fin valides.");
+            return;
+          }
+          try {
+            await markMyUnavailability({
+              evaluator_id: user!.id,
+              start_at: start.toISOString(),
+              end_at: end.toISOString(),
+              reason,
+            });
+          } catch (err) {
+            setUnavailError(err instanceof Error ? err.message : "Enregistrement impossible.");
+            return;
+          }
+          setUnavailError(null);
           queryClient.invalidateQueries({ queryKey: ["op-eval-interviews"] });
           setUnavailOpen(false);
           setBanner(
-            "Indisponibilité enregistrée — l'évaluateur interne et les candidats ont été notifiés.",
+            "Indisponibilité enregistrée — l'évaluateur interne et les candidats concernés sont notifiés.",
           );
         }}
-      />
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          {(["start", "end"] as const).map((edge) => (
+            <div key={edge} className="space-y-1.5">
+              <Label htmlFor={`unavail-${edge}`}>{edge === "start" ? "Début" : "Fin"}</Label>
+              <Input
+                id={`unavail-${edge}`}
+                type="datetime-local"
+                value={period[edge]}
+                onChange={(e) => setPeriod((prev) => ({ ...prev, [edge]: e.target.value }))}
+              />
+            </div>
+          ))}
+        </div>
+        {unavailError && (
+          <p role="alert" className="text-sm text-red-700">
+            {unavailError}
+          </p>
+        )}
+      </ConfirmModal>
     </AppShell>
   );
 }

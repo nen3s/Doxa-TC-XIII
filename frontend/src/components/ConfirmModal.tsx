@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -24,6 +24,7 @@ interface ConfirmModalProps {
   reasonPlaceholder?: string;
   isLoading?: boolean;
   onConfirm: (reason: string) => void;
+  children?: ReactNode;
 }
 
 export function ConfirmModal({
@@ -39,6 +40,7 @@ export function ConfirmModal({
   reasonPlaceholder = "Précisez la raison...",
   isLoading = false,
   onConfirm,
+  children,
 }: ConfirmModalProps) {
   const [reason, setReason] = useState("");
   const canConfirm = !requireReason || reason.trim().length > 0;
@@ -56,6 +58,8 @@ export function ConfirmModal({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
+
+        {children}
 
         {requireReason && (
           <div className="space-y-1.5 py-2">

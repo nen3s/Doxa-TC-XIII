@@ -85,6 +85,13 @@ export function RecruiterPage() {
 
   const draftMutation = useMutation({ mutationFn: draftOffer, onSuccess: setOfferDesc });
 
+  const transmitMutation = useMutation({
+    mutationFn: (ids: string[]) => Promise.all(ids.map(transmitToDrh)),
+    onSuccess: () => setBanner("Dossiers évalués transmis à la DRH et au manager."),
+    onError: (err) => setBanner(`Transmission incomplète : ${err.message}`),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["recruiter-apps"] }),
+  });
+
   const closeMutation = useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) => closeOffer(id, reason),
     onSuccess: () => {
@@ -120,6 +127,7 @@ export function RecruiterPage() {
   });
 
   const apps = appsQuery.data?.items ?? [];
+  const readyToTransmit = apps.filter((a) => a.status === "EVALUATED" && !a.transmitted_at);
   const activeApp = selectedApp ?? apps[0] ?? null;
 
   function toggleChannel(ch: SearchChannel) {
@@ -631,17 +639,12 @@ export function RecruiterPage() {
               </Button>
               <Button
                 type="button"
-                onClick={async () => {
-                  const target = apps.find((a) => a.officialScore != null) ?? apps[0];
-                  if (target) {
-                    await transmitToDrh(target.id);
-                    setBanner("Dossiers évalués transmis à la DRH.");
-                  }
-                }}
+                disabled={readyToTransmit.length === 0 || transmitMutation.isPending}
+                onClick={() => transmitMutation.mutate(readyToTransmit.map((a) => a.id))}
                 className="rounded-xl bg-[#1e5a6e] text-xs text-white hover:bg-[#164656]"
               >
                 <Send className="mr-1.5 h-3.5 w-3.5" />
-                Transmettre à la DRH
+                Transmettre à la DRH ({readyToTransmit.length})
               </Button>
             </div>
 
@@ -653,8 +656,8 @@ export function RecruiterPage() {
                       <tr>
                         <th className="py-3 pr-4">Candidat</th>
                         <th className="py-3 pr-4">Score officiel</th>
-                        <th className="py-3 pr-4">Statut entretien</th>
-                        <th className="py-3">Signalement</th>
+                        <th className="py-3 pr-4">Statut candidature</th>
+                        <th className="py-3">Transmission</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#f1f5f8]">
@@ -670,16 +673,13 @@ export function RecruiterPage() {
                             <StatusBadge status={a.status} />
                           </td>
                           <td className="py-3.5 text-xs">
-                            {a.officialScore != null ? (
-                              <span className="text-[#5b6b7a]">Prêt pour décision</span>
-                            ) : (
-                              <Badge
-                                variant="outline"
-                                className="border-amber-300 bg-amber-50 text-amber-900"
-                              >
-                                Désistement signalé
-                              </Badge>
-                            )}
+                            <span className="text-[#5b6b7a]">
+                              {a.transmitted_at
+                                ? "Transmis à la DRH"
+                                : a.officialScore != null
+                                  ? "Prêt à transmettre"
+                                  : "Pas encore évalué"}
+                            </span>
                           </td>
                         </tr>
                       ))}

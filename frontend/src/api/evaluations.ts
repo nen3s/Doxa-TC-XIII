@@ -1,6 +1,13 @@
 import { api, tokenStore, USE_MOCKS } from "./client";
 import type { Recommendation } from "./enums";
-import type { EvaluationOut, Id } from "./types";
+import type {
+  ApplicationDetail,
+  CriterionOut,
+  EvaluationOut,
+  Id,
+  Interview,
+  JobOffer,
+} from "./types";
 
 const isMockMode = () => USE_MOCKS || (tokenStore.get() ?? "").startsWith("mock:");
 
@@ -29,16 +36,52 @@ let mockEvaluationsStore: EvaluationOut[] = [
   },
 ];
 
-export async function listApplicationEvaluations(applicationId: Id): Promise<EvaluationOut[]> {
-  if (isMockMode()) return mockEvaluationsStore;
-  return api.get<EvaluationOut[]>(`/applications/${applicationId}/evaluations`);
+export interface EvaluationDossier {
+  version: string;
+  qualifications: string;
+  cvText: string;
+  criteria: CriterionOut[];
+  evaluation?: EvaluationOut;
+}
+
+/** Tout ce qu'il faut pour noter un entretien : CV, exigences, grille figée et ma saisie en cours. */
+export async function getEvaluationDossier(interview: Interview): Promise<EvaluationDossier> {
+  if (isMockMode()) {
+    return {
+      version: "v1.0",
+      qualifications: "Power BI, SQL, secteur bancaire.",
+      cvText:
+        "2023–2025 : Analyste BI — Banque Extérieure. Création de 12 tableaux de bord Power BI de suivi du risque crédit et requêtage SQL avancé.",
+      criteria: [
+        { id: "c1", label: "Power BI & SQL en production", category: "TECH", weight: 60, max_score: 20 },
+        { id: "c2", label: "Analyse & diagnostic", category: "REASONING", weight: 40, max_score: 20 },
+      ],
+      evaluation: mockEvaluationsStore.find((e) => e.interview_id === interview.id),
+    };
+  }
+  const application = await api.get<ApplicationDetail & { evaluations: EvaluationOut[] }>(
+    `/applications/${interview.application_id}`,
+  );
+  const cv = application.documents.find((d) => d.doc_type === "CV");
+  const [offer, text] = await Promise.all([
+    api.get<JobOffer>(`/offers/${application.offer_id}`),
+    cv ? api.get<{ extracted_text: string | null }>(`/documents/${cv.id}/text`) : null,
+  ]);
+  return {
+    version: offer.current_version?.version_number ?? "",
+    qualifications: offer.current_version?.qualifications ?? "",
+    cvText: text?.extracted_text ?? "",
+    criteria: offer.criteria ?? [],
+    evaluation: application.evaluations.find((e) => e.interview_id === interview.id),
+  };
 }
 
 export async function upsertEvaluation(
   interviewId: Id,
   payload: {
-    overall_comment: string;
-    recommendation: Recommendation;
+    submit: boolean;
+    overall_comment: string | null;
+    recommendation: Recommendation | null;
     scores: Array<{ criterion_id: Id; score: number; comment?: string }>;
   },
 ): Promise<EvaluationOut> {
@@ -53,7 +96,8 @@ export async function upsertEvaluation(
         score: s.score,
         comment: s.comment ?? null,
       })),
-      submitted_at: new Date().toISOString(),
+      status: payload.submit ? "SUBMITTED" : "DRAFT",
+      submitted_at: payload.submit ? new Date().toISOString() : null,
     };
     mockEvaluationsStore = [updated];
     return updated;

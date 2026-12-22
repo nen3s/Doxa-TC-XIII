@@ -1,7 +1,7 @@
 import { api, tokenStore, USE_MOCKS, withQuery } from "./client";
 import type { ApplicationStatus } from "./enums";
 import { mockPage } from "./mocks";
-import type { Application, Id, Page } from "./types";
+import type { Application, Id, Page, RankingOut } from "./types";
 
 const isMockMode = () => USE_MOCKS || (tokenStore.get() ?? "").startsWith("mock:");
 
@@ -83,9 +83,17 @@ export async function listOfferApplications(
     }
     return mockPage(items);
   }
-  return api.get<Page<MockApplicationItem>>(
-    withQuery(`/offers/${offerId}/applications`, { ...filters }),
-  );
+  const [page, ranking] = await Promise.all([
+    api.get<Page<MockApplicationItem>>(
+      withQuery(`/offers/${offerId}/applications`, { ...filters, size: 100 }),
+    ),
+    api.get<RankingOut>(`/offers/${offerId}/ranking`),
+  ]);
+  const scores = new Map(ranking.candidates.map((c) => [c.application_id, c.official_score]));
+  return {
+    ...page,
+    items: page.items.map((a) => ({ ...a, officialScore: scores.get(a.id) ?? undefined })),
+  };
 }
 
 export async function preselectApplication(

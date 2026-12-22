@@ -20,8 +20,59 @@ export interface CandidateApplicationView {
 
 export interface CandidateMagicSpace {
   candidate_name: string;
-  candidate_email: string;
+  candidate_email?: string;
   applications: CandidateApplicationView[];
+}
+
+/** Réponse réelle du Backend : statuts simplifiés, entretiens du plus récent au plus ancien. */
+interface CandidateSpaceOut {
+  full_name: string;
+  applications: Array<{
+    application_id: Id;
+    offer_title: string;
+    status: "RECEIVED" | "IN_PROGRESS" | "NOT_RETAINED" | "SELECTED";
+    interviews: Array<{
+      id: Id;
+      interview_type: InterviewType;
+      location_or_link: string;
+      candidate_instructions: string;
+      status: InterviewStatus;
+      start_at: string | null;
+      end_at: string | null;
+      proposed_slots: InterviewSlot[];
+    }>;
+  }>;
+}
+
+function toView(app: CandidateSpaceOut["applications"][number]): CandidateApplicationView {
+  const [current, ...previous] = app.interviews;
+  const status = {
+    RECEIVED: "RECEIVED",
+    IN_PROGRESS: current ? "INTERVIEW_SCHEDULED" : "PRESELECTED",
+    NOT_RETAINED: "FINAL_NOT_SELECTED",
+    SELECTED: "FINAL_SELECTED",
+  }[app.status] as ApplicationStatus;
+  const confirmed = current?.status === "CONFIRMED" || current?.status === "COMPLETED";
+  return {
+    application_id: app.application_id,
+    offer_title: app.offer_title,
+    status,
+    interview: current && {
+      id: current.id,
+      interview_type: current.interview_type,
+      status: current.status,
+      confirmed_slot:
+        confirmed && current.start_at && current.end_at
+          ? { slot_id: "confirmed", start_at: current.start_at, end_at: current.end_at }
+          : null,
+      proposed_slots: current.status === "PROPOSED" ? current.proposed_slots : [],
+      location_or_link: current.location_or_link,
+      instructions: current.candidate_instructions,
+      is_rescheduled: previous.some(
+        (i) => i.status === "RESCHEDULED" || i.status === "CANCELLED_EVALUATOR",
+      ),
+    },
+  };
 }
 
 let mockCandidateStore: CandidateMagicSpace = {
@@ -63,10 +114,15 @@ export async function getCandidateMagicSpace(token: string): Promise<CandidateMa
   if (USE_MOCKS || token === "demo-token") {
     return mockCandidateStore;
   }
-  return api.get<CandidateMagicSpace>(`/candidate/magic/${token}`);
+  const space = await api.get<CandidateSpaceOut>(`/candidate/magic/${token}`);
+  return { candidate_name: space.full_name, applications: space.applications.map(toView) };
 }
 
-export async function selectCandidateSlot(token: string, slotId: Id): Promise<void> {
+export async function selectCandidateSlot(
+  token: string,
+  interviewId: Id,
+  slotId: Id,
+): Promise<void> {
   if (USE_MOCKS || token === "demo-token") {
     const first = mockCandidateStore.applications[0];
     const chosen = first.interview?.proposed_slots.find((s) => s.slot_id === slotId) ?? null;
@@ -90,11 +146,15 @@ export async function selectCandidateSlot(token: string, slotId: Id): Promise<vo
     }
     return;
   }
-  await api.post(`/candidate/magic/${token}/select-slot`, { slot_id: slotId });
+  await api.post(`/candidate/magic/${token}/select-slot`, {
+    interview_id: interviewId,
+    slot_id: slotId,
+  });
 }
 
 export async function requestCandidateReschedule(
   token: string,
+  interviewId: Id,
   constraintText: string,
 ): Promise<void> {
   if (USE_MOCKS || token === "demo-token") {
@@ -112,6 +172,7 @@ export async function requestCandidateReschedule(
     return;
   }
   await api.post(`/candidate/magic/${token}/request-reschedule`, {
+    interview_id: interviewId,
     constraint_text: constraintText,
   });
 }

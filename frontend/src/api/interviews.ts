@@ -1,6 +1,6 @@
 import { api, tokenStore, USE_MOCKS, withQuery } from "./client";
 import type { InterviewStatus, InterviewType } from "./enums";
-import type { Id, Interview } from "./types";
+import type { Application, Id, Interview, JobOffer, Page } from "./types";
 
 const isMockMode = () => USE_MOCKS || (tokenStore.get() ?? "").startsWith("mock:");
 
@@ -9,6 +9,7 @@ let mockInterviewsStore: Interview[] = [
     id: "int-1",
     application_id: "app-1",
     offer_id: "off-1",
+    offer_title: "Analyste Données Bancaires",
     candidate_name: "Sarah Boudiaf",
     interview_type: "TECHNICAL",
     start_at: "2026-12-23T10:00:00Z",
@@ -27,6 +28,7 @@ let mockInterviewsStore: Interview[] = [
     id: "int-2",
     application_id: "app-3",
     offer_id: "off-1",
+    offer_title: "Analyste Données Bancaires",
     candidate_name: "Amina Khelifi",
     interview_type: "HR",
     start_at: "2026-12-22T14:00:00Z",
@@ -52,7 +54,22 @@ export async function listInterviews(filters: {
       ? mockInterviewsStore.filter((i) => i.status === filters.status)
       : mockInterviewsStore;
   }
-  return api.get<Interview[]>(withQuery("/interviews", { ...filters }));
+  // shortcut: 100 candidatures et 100 offres au plus pour afficher les noms, paginer au-delà.
+  const [interviews, applications, offers] = await Promise.all([
+    api.get<Interview[]>(withQuery("/interviews", { ...filters })),
+    api.get<Page<Application>>(withQuery("/applications", { size: 100 })),
+    api.get<Page<JobOffer>>(withQuery("/offers", { size: 100 })),
+  ]);
+  return interviews.map((interview) => {
+    const application = applications.items.find((a) => a.id === interview.application_id);
+    const offer = offers.items.find((o) => o.id === application?.offer_id);
+    return {
+      ...interview,
+      candidate_name: application?.candidate.full_name,
+      offer_id: application?.offer_id,
+      offer_title: offer?.current_version?.title,
+    };
+  });
 }
 
 export async function createInterview(payload: {
@@ -118,7 +135,12 @@ export async function rescheduleInterview(
   return api.patch<Interview>(`/interviews/${interviewId}/reschedule`, payload);
 }
 
-export async function markMyUnavailability(reason: string): Promise<void> {
+export async function markMyUnavailability(payload: {
+  evaluator_id: Id;
+  start_at: string;
+  end_at: string;
+  reason: string;
+}): Promise<void> {
   if (isMockMode()) {
     mockInterviewsStore = mockInterviewsStore.map((i) =>
       i.status === "PROPOSED" || i.status === "CONFIRMED"
@@ -127,10 +149,5 @@ export async function markMyUnavailability(reason: string): Promise<void> {
     );
     return;
   }
-  await api.post("/evaluators/unavailability", {
-    evaluator_id: "me",
-    start_at: new Date().toISOString(),
-    end_at: new Date(Date.now() + 3600_000).toISOString(),
-    reason,
-  });
+  await api.post("/evaluators/unavailability", payload);
 }
