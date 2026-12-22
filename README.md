@@ -4,6 +4,17 @@ Monorepo de l'équipe (8 personnes · 4 binômes : **UI/UX**, **Backend**, **Fro
 
 ## Documentation de référence
 
+### Guides explicatifs (état réel du dépôt)
+
+| Document | Public | Contenu |
+|---|---|---|
+| [GUIDE_GLOBAL.md](docs/GUIDE_GLOBAL.md) | Tous | Vue d'ensemble : problème, acteurs, architecture, parcours, sécurité, limites, carte documentaire |
+| [GUIDE_BACKEND.md](docs/GUIDE_BACKEND.md) | Backend, intégrateurs | Modèle de données, règles métier, API, RBAC, scoring déterministe, Calendly, rétention |
+| [GUIDE_IA.md](docs/GUIDE_IA.md) | IA, Backend | Orchestrateur LangGraph, garde-fous, HITL persistant, RAG et preuves, prompts, configuration |
+| [GUIDE_FRONTEND.md](docs/GUIDE_FRONTEND.md) | Frontend, QA | Routes, authentification, couche API, mode démo, espaces, assistant IA, contrats à aligner |
+
+### PRD et analyse d'origine
+
 | Document | Public | Contenu |
 |---|---|---|
 | [analyse_projet_doxa_tc13.md](docs/analyse_projet_doxa_tc13.md) | Tous | Analyse complète du CDC & Annexe, architecture globale, planning 30 h |
@@ -18,11 +29,11 @@ Monorepo de l'équipe (8 personnes · 4 binômes : **UI/UX**, **Backend**, **Fro
 doxa-tc13/
 ├── docker-compose.yml   # PostgreSQL (pgvector) + Mailpit (SMTP + Web UI)
 ├── .env.example         # Variables d'environnement partagées
-├── docs/                # Analyse globale + 4 PRD par binôme
+├── docs/                # Guides explicatifs + analyse globale + 4 PRD
 ├── backend/             # API FastAPI, migrations, RBAC, audit, emails, tools IA
 ├── frontend/            # App React/TS/Vite (5 espaces internes + /c/:token)
-├── ai/                  # Microservice LangGraph (orchestrateur + 4 agents)
-└── seed/                # Mapping & scripts d'import du dataset existant
+├── ai/                  # Microservice LangGraph (chat, RAG, HITL, planification)
+└── seed/                # Mapping & scripts d'import/indexation du dataset existant
 ```
 
 ## Démarrage rapide (H0)
