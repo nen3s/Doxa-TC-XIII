@@ -76,7 +76,7 @@ FinalVote:
 
 ## 4. Règles RBAC & sécurité critiques (`BE-A`)
 
-| Ressource / Action | `MANAGER` | `DRH` | `RECRUITER` | `INTERNAL_EVAL` | `OP_EVAL` | `CANDIDATE` |
+| Ressource / Action | `MANAGER` | `DRH` | `RECRUITER` | `INTERNAL_EVALUATOR` | `OPERATIONAL_EVALUATOR` | `CANDIDATE` |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
 | Créer / éditer besoin (son dept.) | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | Approuver / `NEEDS_CLARIFICATION` / Refuser besoin | ✗ | ✓ | ✗ | ✗ | ✗ | ✗ |
@@ -110,32 +110,32 @@ FinalVote:
 - `GET/POST /api/v1/offers` · `GET /api/v1/offers/{id}`
 - `POST /api/v1/offers/{id}/versions` (crée `v1.x` tant que non figée ou nouvelle version tracée)
 - `POST /api/v1/offers/{id}/strategy` · `POST /api/v1/offers/{id}/strategy/review` (`DRH`)
-- `POST /api/v1/offers/{id}/close` (**`RECRUITER` uniquement** → `CLOSED`, `closed_by`, `closed_at`, révocation immédiate des accès `OP_EVAL` + entrée `audit_logs`)
+- `POST /api/v1/offers/{id}/close` (**`RECRUITER` uniquement** → `CLOSED`, `closed_by`, `closed_at`, révocation immédiate des accès `OPERATIONAL_EVALUATOR` + entrée `audit_logs`)
 - `POST /api/v1/offers/{offer_id}/grid/propose` (`MANAGER`) · `POST /api/v1/offers/{offer_id}/grid/freeze` (`DRH`) · `GET /api/v1/offers/{offer_id}/grid`
 
 ### Candidatures & documents (`BE-B`)
 - `GET /api/v1/candidate/magic/{token}` (**sans login** — retourne l'avancement des candidatures liées à l'email du token + type/lieu/consignes + **3–5 créneaux anonymisés**, jamais le calendrier complet des évaluateurs !)
-- `POST /api/v1/candidate/magic/{token}/select-slot` (**transaction SQL atomique** : vérifie disponibilité du créneau → `409 Conflict` si déjà pris, sinon annule l'ancien créneau, met à jour `interviews`, notifie `INTERNAL_EVAL` / `RECRUITER` / `OP_EVAL` + **email de confirmation** + déclenche génération questions IA)
-- `POST /api/v1/candidate/magic/{token}/request-reschedule` (enregistre `candidate_constraint_text` ex. *« examen mardi, je préfère jeudi matin »* → `RESCHEDULE_REQUESTED` + alerte `INTERNAL_EVAL` & `Agent 3`)
+- `POST /api/v1/candidate/magic/{token}/select-slot` (**transaction SQL atomique** : vérifie disponibilité du créneau → `409 Conflict` si déjà pris, sinon annule l'ancien créneau, met à jour `interviews`, notifie `INTERNAL_EVALUATOR` / `RECRUITER` / `OPERATIONAL_EVALUATOR` + **email de confirmation** + déclenche génération questions IA)
+- `POST /api/v1/candidate/magic/{token}/request-reschedule` (enregistre `candidate_constraint_text` ex. *« examen mardi, je préfère jeudi matin »* → `RESCHEDULE_REQUESTED` + alerte `INTERNAL_EVALUATOR` & `Agent 3`)
 - `GET /api/v1/offers/{offer_id}/applications?status=&q=&sort=&page=&size=` (tri/filtre/pagination)
-- `GET /api/v1/applications/{id}` (RBAC + vérification offre `OPEN` pour `OP_EVAL` + `!is_purged`)
+- `GET /api/v1/applications/{id}` (RBAC + vérification offre `OPEN` pour `OPERATIONAL_EVALUATOR` + `!is_purged`)
 - `POST /api/v1/applications/{id}/preselect` (`PRESELECTED` | `REJECTED` + `reason` obligatoire + option `ask_manager` ; **envoie email `Mailpit` si statut communiqué**)
 - `POST /api/v1/applications/{id}/manager-opinion`
-- `GET /api/v1/documents/{id}/download` (RBAC + headers sécurisés ; `403` si offre close pour `OP_EVAL` ou `410` si purgée > 1 an)
+- `GET /api/v1/documents/{id}/download` (RBAC + headers sécurisés ; `403` si offre close pour `OPERATIONAL_EVALUATOR` ou `410` si purgée > 1 an)
 - `GET /api/v1/documents/{id}/text` (texte extrait pour inspection/UI)
 
 ### Entretiens, planning & indisponibilités (`BE-B`)
 - `GET /api/v1/interviews?offer_id=&evaluator_id=&status=&from=&to=`
 - `POST /api/v1/interviews` (`INTERNAL_EVALUATOR` — vérifie conflits SQL, peut attacher **3–5 `proposed_slots` anonymisés** et **envoie l'email magic link via `Mailpit`**)
 - `PATCH /api/v1/interviews/{id}/reschedule` (`INTERNAL_EVALUATOR`, met `rescheduled_from_id`, annule ancien créneau, **notifie candidat par email `Mailpit` mentionnant explicitement l'annulation de l'ancien créneau** + évaluateurs + recruteur)
-- `POST /api/v1/evaluators/unavailability` (`OP_EVAL` — bascule les entretiens impactés en `CANCELLED_EVALUATOR` + notifs immédiates à `INTERNAL_EVAL` pour reprogrammation, `RECRUITER` pour suivi, et `CANDIDATE` via email)
+- `POST /api/v1/evaluators/unavailability` (`OPERATIONAL_EVALUATOR` — bascule les entretiens impactés en `CANCELLED_EVALUATOR` + notifs immédiates à `INTERNAL_EVALUATOR` pour reprogrammation, `RECRUITER` pour suivi, et `CANDIDATE` via email)
 - `GET /api/v1/availability/slots?evaluator_ids=&date_from=&date_to=&duration_min=` (moteur déterministe renvoyant créneaux anonymisés)
 
 ### Évaluations, scores déterministes & décision finale (`BE-B` + `BE-A`)
-- `POST /api/v1/interviews/{id}/evaluations` (`OP_EVAL`, valide conformité avec `grid_id` figée + échelle)
-- `GET /api/v1/offers/{offer_id}/ranking` (**calcul déterministe** : moyenne pondérée par critère, indicateur d'écart `score_spread = max - min`, flag `has_divergence` si `score_spread >= seuil` ou désaccord vote `Manager` vs `OP_EVAL` !)
+- `POST /api/v1/interviews/{id}/evaluations` (`OPERATIONAL_EVALUATOR`, valide conformité avec `grid_id` figée + échelle)
+- `GET /api/v1/offers/{offer_id}/ranking` (**calcul déterministe** : moyenne pondérée par critère, indicateur d'écart `score_spread = max - min`, flag `has_divergence` si `score_spread >= seuil` ou désaccord vote `Manager` vs `OPERATIONAL_EVALUATOR` !)
 - `POST /api/v1/applications/{id}/transmit-to-drh` (`RECRUITER`)
-- `POST /api/v1/applications/{id}/final-decision/vote` (`DRH` ou `MANAGER` : `APPROVE` | `REJECT` | `REQUEST_COMPLEMENT` + comment ; si `REQUEST_COMPLEMENT` → boucle étape 7 `COMPLEMENT_REQUESTED` + notif `INTERNAL_EVAL` ; si double accord → enregistrement final + `audit_logs`)
+- `POST /api/v1/applications/{id}/final-decision/vote` (`DRH` ou `MANAGER` : `APPROVE` | `REJECT` | `REQUEST_COMPLEMENT` + comment ; si `REQUEST_COMPLEMENT` → boucle étape 7 `COMPLEMENT_REQUESTED` + notif `INTERNAL_EVALUATOR` ; si double accord → enregistrement final + `audit_logs`)
 
 ### Audit, notifications & rétention (`BE-A`)
 - `GET /api/v1/audit-logs?offer_id=&application_id=&actor_id=&from=&to=`
@@ -146,7 +146,7 @@ FinalVote:
 
 ### Endpoints dédiés **Agentic AI** (`BE-B` — toujours sous JWT utilisateur !)
 - `POST /api/v1/ai-tools/chunks/upsert` (ingestion chunkée par le service IA à l'init/import)
-- `POST /api/v1/ai-tools/rag/search` (`query_embedding`, `offer_id?`, `top_k`) → **exécute le filtre SQL RBAC (`role`, `assigned`, `offer.status != CLOSED` pour `OP_EVAL`, `is_purged = false`) AVANT la similarité `pgvector`**
+- `POST /api/v1/ai-tools/rag/search` (`query_embedding`, `offer_id?`, `top_k`) → **exécute le filtre SQL RBAC (`role`, `assigned`, `offer.status != CLOSED` pour `OPERATIONAL_EVALUATOR`, `is_purged = false`) AVANT la similarité `pgvector`**
 - `POST /api/v1/ai-tools/scheduling/propose` (`dry_run`: vérifie dispos, compétences, conflits déterministes → renvoie créneaux valides + alternatives sans rien écrire)
 - `POST /api/v1/ai-tools/scheduling/commit` (exécute la transaction atomique **après confirmation HITL** + notifs + `audit_logs` avec tag `assisted_by_ai=true`)
 - `POST /api/v1/ai-tools/interviews/{id}/suggested-questions` (sauvegarde les questions générées pour l'évaluateur op.)
@@ -180,7 +180,7 @@ FinalVote:
 - [ ] `docker compose up` lance DB (`pgvector`) + **`Mailpit`** + API + migrations + import du dataset existant en **< 2 min**.
 - [ ] **Magic link Candidat** vérifié : email visible dans `Mailpit`, 3–5 créneaux anonymisés uniquement, double-booking bloqué par **`409 Conflict`**.
 - [ ] Swagger `/docs` à jour avec schémas complets, sans erreur 500 sur le scénario fil rouge.
-- [ ] **Preuves sécurité** démontrables via API/UI : `OP_EVAL` reçoit `403` sur une offre autre ou **clôturée par le recruteur** ; `rag/search` ne renvoie **jamais** de chunk interdit ou **> 1 an**.
+- [ ] **Preuves sécurité** démontrables via API/UI : `OPERATIONAL_EVALUATOR` reçoit `403` sur une offre autre ou **clôturée par le recruteur** ; `rag/search` ne renvoie **jamais** de chunk interdit ou **> 1 an**.
 - [ ] `audit_logs` permet de reconstituer en 1 requête tout l'historique d'un recrutement (auteur, date, version de fiche/grille, motif).
 - [ ] Score officiel et classement calculés à 100 % par code déterministe vérifié par test unitaire.
 

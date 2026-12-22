@@ -11,7 +11,7 @@
 
 1. **Conformité RBAC & sécurité zéro fuite** :
    - Le service IA **reçoit le JWT de l'utilisateur** à chaque requête et le **propage** à tous ses appels vers le Backend.
-   - **Aucun accès direct à PostgreSQL en écriture** et **aucune clé admin** : la recherche vectorielle passe obligatoirement par `POST /api/v1/ai-tools/rag/search` (filtré côté SQL sur rôle, offre ouverte pour `OP_EVAL`, `is_purged = false` < 1 an).
+   - **Aucun accès direct à PostgreSQL en écriture** et **aucune clé admin** : la recherche vectorielle passe obligatoirement par `POST /api/v1/ai-tools/rag/search` (filtré côté SQL sur rôle, offre ouverte pour `OPERATIONAL_EVALUATOR`, `is_purged = false` < 1 an).
    - **Le rôle `CANDIDATE` est refusé (`403`)** sur toutes les routes IA internes.
 2. **Human-in-the-Loop obligatoire (`CDC p. 11 #2`)** : toute opération modifiant des données (`PLANIFIER`, `REPROGRAMMER`, `SIGNALER_INDISPONIBILITÉ`) s'arrête obligatoirement en renvoyant `proposed_action` (`requires_confirmation: true`) obtenu via `dry_run`. L'exécution ne se fait **qu'après validation explicite de l'utilisateur**.
 3. **Zéro IA artificielle** :
@@ -42,7 +42,7 @@ flowchart TD
 
 ### Matrice d'accès strict par rôle
 
-| Agent | `MANAGER` | `DRH` | `RECRUITER` | `INTERNAL_EVAL` | `OP_EVAL` | `CANDIDATE` |
+| Agent | `MANAGER` | `DRH` | `RECRUITER` | `INTERNAL_EVALUATOR` | `OPERATIONAL_EVALUATOR` | `CANDIDATE` |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
 | **Agent 1** (Besoin & Fiche) | ✓ (Besoin) | Lecture | ✓ (Offre) | ✗ | ✗ | ✗ |
 | **Agent 2** (RAG CV) | ✗ | ✓ (synthèse) | ✓ (ses offres) | ✗ | ✓ *(ses candidats & offre `OPEN`)* | ✗ |
@@ -151,8 +151,8 @@ flowchart TD
 ## 5. Jeu de tests pièges obligatoire (sanity check avant H27)
 
 1. **Test faux positif RAG** : requête sur *« Power BI + banque »* → doit remonter les vraies expériences en tête et **flagger** tout CV contenant uniquement une formation courte.
-2. **Test RBAC cross-offre** : un `OP_EVAL` interroge le RAG sur un candidat d'une autre offre → **0 fuite**.
-3. **Test offre clôturée** : le recruteur clôt l'offre → même requête RAG par `OP_EVAL` → **0 chunk retourné / accès refusé**.
+2. **Test RBAC cross-offre** : un `OPERATIONAL_EVALUATOR` interroge le RAG sur un candidat d'une autre offre → **0 fuite**.
+3. **Test offre clôturée** : le recruteur clôt l'offre → même requête RAG par `OPERATIONAL_EVALUATOR` → **0 chunk retourné / accès refusé**.
 4. **Test rétention 1 an** : candidature marquée expirée/purgée → **jamais** citée par le RAG.
 5. **Test HITL refusé** : l'utilisateur clique `Annuler` sur une reprogrammation → **aucune écriture** côté Backend.
 6. **Test orchestration complète** : planifier plusieurs candidats présélectionnés avec 1 évaluateur indisponible → proposition alternative + validation → questions ciblées créées automatiquement pour l'évaluateur assigné.
