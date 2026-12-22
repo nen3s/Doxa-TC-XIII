@@ -169,6 +169,7 @@ export interface Application {
   retention_expires_at: string | null;
   is_purged: boolean;
   created_at: string;
+  transmitted_at?: string | null;
 }
 
 export interface ApplicationDetail extends Application {
@@ -204,6 +205,7 @@ export interface Interview {
   application_id: Id;
   offer_id?: Id;
   candidate_name?: string;
+  offer_title?: string;
   interview_type: InterviewType;
   start_at: string | null;
   end_at: string | null;
@@ -227,6 +229,7 @@ export interface EvaluationOut {
   interview_id: Id;
   evaluator_id: Id;
   assigned_skills: string[];
+  status?: "ASSIGNED" | "DRAFT" | "SUBMITTED";
   ai_suggested_questions: SuggestedQuestion[];
   overall_comment: string | null;
   recommendation: Recommendation | null;

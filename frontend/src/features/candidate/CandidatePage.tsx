@@ -56,7 +56,8 @@ export function CandidatePage() {
   });
 
   const selectSlotMutation = useMutation({
-    mutationFn: (slotId: string) => selectCandidateSlot(token, slotId),
+    mutationFn: ({ interviewId, slotId }: { interviewId: string; slotId: string }) =>
+      selectCandidateSlot(token, interviewId, slotId),
     onSuccess: () => {
       setSlotError(null);
       queryClient.invalidateQueries({ queryKey: ["candidate-magic", token] });
@@ -73,13 +74,15 @@ export function CandidatePage() {
   });
 
   const rescheduleMutation = useMutation({
-    mutationFn: () => requestCandidateReschedule(token, constraintText.trim()),
+    mutationFn: (interviewId: string) =>
+      requestCandidateReschedule(token, interviewId, constraintText.trim()),
     onSuccess: () => {
       setRescheduleOpen(false);
       setConstraintText("");
       queryClient.invalidateQueries({ queryKey: ["candidate-magic", token] });
       setBanner("Votre contrainte a été transmise à l'équipe de recrutement.");
     },
+    onError: () => setSlotError("Votre demande n'a pas pu être envoyée. Veuillez réessayer."),
   });
 
   if (spaceQuery.isLoading) {
@@ -138,7 +141,7 @@ export function CandidatePage() {
             </span>
           </div>
           <span className="rounded-full border border-[#e2e8f0] bg-[#f7f9fb] px-2.5 py-0.5 font-mono text-[11px] text-[#5b6b7a]">
-            /c/{token}
+            Espace candidat
           </span>
         </div>
       </header>
@@ -160,7 +163,7 @@ export function CandidatePage() {
         {data.applications.map((app) => {
           const currentStep = stepIndexForStatus(app.status);
           const slots = app.interview?.proposed_slots ?? [];
-          const activeSlotId = selectedSlotId ?? slots[0]?.slot_id ?? null;
+          const activeSlotId = selectedSlotId;
 
           return (
             <div key={app.application_id} className="space-y-3">
@@ -175,7 +178,7 @@ export function CandidatePage() {
                   </div>
                   <h2 className="text-xl font-semibold text-[#0d2b45]">{app.offer_title}</h2>
                   <p className="text-xs text-[#5b6b7a]">
-                    {data.candidate_name} · {data.candidate_email}
+                    {[data.candidate_name, data.candidate_email].filter(Boolean).join(" · ")}
                   </p>
                 </CardContent>
               </Card>
@@ -249,12 +252,12 @@ export function CandidatePage() {
                     <div className="space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <h3 className="text-base font-semibold text-[#0d2b45]">
-                          Choisissez votre créneau d&apos;entretien
+                          {slots.length > 0 ? "Choisissez votre créneau d'entretien" : "Votre entretien"}
                         </h3>
                         <StatusBadge status={app.interview.status} />
                       </div>
                       <p className="text-xs text-[#5b6b7a]">
-                        {INTERVIEW_TYPE_LABELS[app.interview.interview_type]} · 45 min ·{" "}
+                        {INTERVIEW_TYPE_LABELS[app.interview.interview_type]} ·{" "}
                         {app.interview.location_or_link ?? "Visioconférence"}
                       </p>
                     </div>
@@ -279,6 +282,16 @@ export function CandidatePage() {
                     {app.interview.instructions && (
                       <p className="rounded-xl border border-[#e2e8f0] bg-[#f7f9fb] p-3 text-[#0d2b45]">
                         <strong>Consignes :</strong> {app.interview.instructions}
+                      </p>
+                    )}
+
+                    {app.interview.status === "RESCHEDULE_REQUESTED" && (
+                      <p>Votre demande de report est transmise. De nouvelles dates suivront par e-mail.</p>
+                    )}
+                    {app.interview.status === "CANCELLED_EVALUATOR" && (
+                      <p>
+                        Ce rendez-vous est annulé, ne vous déplacez pas. De nouvelles dates suivront
+                        par e-mail.
                       </p>
                     )}
 
@@ -362,7 +375,13 @@ export function CandidatePage() {
                         <Button
                           type="button"
                           disabled={!activeSlotId || selectSlotMutation.isPending}
-                          onClick={() => activeSlotId && selectSlotMutation.mutate(activeSlotId)}
+                          onClick={() =>
+                            activeSlotId &&
+                            selectSlotMutation.mutate({
+                              interviewId: app.interview!.id,
+                              slotId: activeSlotId,
+                            })
+                          }
                           className="h-10 w-full rounded-xl bg-[#1e5a6e] text-xs font-medium text-white hover:bg-[#164656]"
                         >
                           <CheckCircle2 className="mr-1.5 h-4 w-4" />
@@ -391,7 +410,7 @@ export function CandidatePage() {
                               type="button"
                               size="sm"
                               disabled={!constraintText.trim() || rescheduleMutation.isPending}
-                              onClick={() => rescheduleMutation.mutate()}
+                              onClick={() => rescheduleMutation.mutate(app.interview!.id)}
                               className="rounded-lg bg-[#1e5a6e] text-white"
                             >
                               Envoyer ma contrainte

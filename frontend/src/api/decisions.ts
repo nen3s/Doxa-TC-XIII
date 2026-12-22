@@ -1,6 +1,14 @@
-import { api, tokenStore, USE_MOCKS } from "./client";
+import { api, tokenStore, USE_MOCKS, withQuery } from "./client";
 import type { FinalVote } from "./enums";
-import type { FinalDecisionOut, Id, RankingOut } from "./types";
+import type {
+  Application,
+  CandidateRankingItem,
+  FinalDecisionOut,
+  Id,
+  JobOffer,
+  Page,
+  RankingOut,
+} from "./types";
 
 const isMockMode = () => USE_MOCKS || (tokenStore.get() ?? "").startsWith("mock:");
 
@@ -37,6 +45,36 @@ export async function getRanking(offerId: Id): Promise<RankingOut> {
   return api.get<RankingOut>(`/offers/${offerId}/ranking`);
 }
 
+export interface Finalist extends CandidateRankingItem {
+  offer_title: string;
+}
+
+/** Candidatures transmises par le recruteur, dans le périmètre du manager. */
+export async function listFinalists(): Promise<Finalist[]> {
+  if (isMockMode()) {
+    return mockRankingStore.candidates.map((c) => ({
+      ...c,
+      offer_title: "Analyste Données Bancaires",
+    }));
+  }
+  const [applications, offers] = await Promise.all([
+    api.get<Page<Application>>(withQuery("/applications", { size: 100 })),
+    api.get<Page<JobOffer>>(withQuery("/offers", { size: 100 })),
+  ]);
+  const transmitted = applications.items.filter((a) => a.transmitted_at);
+  const offerIds = [...new Set(transmitted.map((a) => a.offer_id))];
+  const rankings = await Promise.all(offerIds.map(getRanking));
+  return rankings.flatMap((ranking) =>
+    ranking.candidates
+      .filter((c) => transmitted.some((a) => a.id === c.application_id))
+      .map((c) => ({
+        ...c,
+        offer_title:
+          offers.items.find((o) => o.id === ranking.offer_id)?.current_version?.title ?? "Offre",
+      })),
+  );
+}
+
 export async function voteFinalDecision(
   applicationId: Id,
   vote: Exclude<FinalVote, "PENDING">,
@@ -49,7 +87,7 @@ export async function voteFinalDecision(
         c.application_id === applicationId
           ? {
               ...c,
-              drh_vote: vote,
+              [tokenStore.get() === "mock:MANAGER" ? "manager_vote" : "drh_vote"]: vote,
               status:
                 vote === "REQUEST_COMPLEMENT"
                   ? "COMPLEMENT_REQUESTED"

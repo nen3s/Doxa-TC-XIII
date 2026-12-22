@@ -14,15 +14,16 @@ import {
 import { z } from "zod";
 import type {
   CriterionCategory,
-  FinalVote,
   ManagerStance,
   RequestReason,
   RequestStatus,
 } from "@/api/enums";
-import { draftNeed } from "@/api/ai";
+import { draftNeed, isMockAi } from "@/api/ai";
+import { listFinalists, voteFinalDecision, type Finalist } from "@/api/decisions";
 import { createRequest, listRequests, updateRequest } from "@/api/requests";
 import type { RecruitmentRequest } from "@/api/types";
 import { AppShell } from "@/components/AppShell";
+import { ConfirmModal } from "@/components/ConfirmModal";
 import { MockAiNotice } from "@/components/MockAiNotice";
 import { ScoreCard } from "@/components/ScoreCard";
 import { EmptyState, ErrorState, LoadingState } from "@/components/StateViews";
@@ -77,27 +78,12 @@ const REASON_LABELS: Record<RequestReason, string> = {
   WORKLOAD: "Hausse d'activité",
 };
 
-interface MockFinalist {
-  id: string;
-  candidateName: string;
-  offerTitle: string;
-  officialScore: number;
-  hasDivergence: boolean;
-  drhVote: FinalVote;
-  managerVote: FinalVote;
-}
-
-const INITIAL_FINALISTS: MockFinalist[] = [
-  {
-    id: "app-final-1",
-    candidateName: "Amine Benali",
-    offerTitle: "Analyste Données Bancaires",
-    officialScore: 16.8,
-    hasDivergence: false,
-    drhVote: "APPROVE",
-    managerVote: "PENDING",
-  },
-];
+const VOTE_LABELS = {
+  APPROVE: "Approuver",
+  REJECT: "Ne pas retenir",
+  REQUEST_COMPLEMENT: "Demander un complément",
+} as const;
+type ManagerVote = keyof typeof VOTE_LABELS;
 
 export function ManagerPage() {
   const queryClient = useQueryClient();
@@ -108,13 +94,35 @@ export function ManagerPage() {
     mustHave: string;
     learnable: string;
   } | null>(null);
-  const [finalists, setFinalists] = useState<MockFinalist[]>(INITIAL_FINALISTS);
+  const [voteModal, setVoteModal] = useState<{ finalist: Finalist; vote: ManagerVote } | null>(null);
   const [opinionSent, setOpinionSent] = useState<Record<string, ManagerStance>>({});
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
 
   const requestsQuery = useQuery({
     queryKey: ["manager-requests"],
     queryFn: () => listRequests(),
+  });
+
+  const finalistsQuery = useQuery({
+    queryKey: ["manager-finalists"],
+    queryFn: listFinalists,
+  });
+  const finalists = finalistsQuery.data ?? [];
+
+  const voteMutation = useMutation({
+    mutationFn: ({ id, vote, comment }: { id: string; vote: ManagerVote; comment: string }) =>
+      voteFinalDecision(id, vote, comment),
+    onSuccess: (decision) => {
+      queryClient.invalidateQueries({ queryKey: ["manager-finalists"] });
+      setVoteModal(null);
+      setFeedbackBanner(
+        {
+          SELECTED: "Décision finale : candidat retenu, avec l'accord de la DRH.",
+          NOT_SELECTED: "Décision finale : candidat non retenu, avec l'accord de la DRH.",
+          COMPLEMENT: "Complément demandé. Les deux votes sont remis à zéro.",
+        }[decision.final_outcome] ?? "Vote enregistré. La décision attend l'accord de la DRH.",
+      );
+    },
   });
 
   const form = useForm<RequestFormValues>({
@@ -282,7 +290,7 @@ export function ManagerPage() {
   const clarificationCount = requests.filter((r) => r.status === "NEEDS_CLARIFICATION").length;
   const submittedCount = requests.filter((r) => r.status === "SUBMITTED").length;
   const approvedCount = requests.filter((r) => r.status === "APPROVED").length;
-  const pendingFinalCount = finalists.filter((f) => f.managerVote === "PENDING").length;
+  const pendingFinalCount = finalists.filter((f) => f.manager_vote === "PENDING" && !f.status.startsWith("FINAL_")).length;
 
   return (
     <AppShell
@@ -847,120 +855,118 @@ export function ManagerPage() {
               </p>
             </div>
 
-            <Card className="rounded-2xl border-[#e2e8f0] bg-white">
-              <CardHeader>
-                <CardTitle className="text-base">
-                  Avis optionnel sur dossiers présélectionnés
-                </CardTitle>
-                <CardDescription>
-                  Lorsque le recruteur sollicite votre avis avant entretien.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="text-sm font-medium text-[#0d2b45]">
-                    Sarah Boudiaf — Analyste Données Bancaires
-                  </p>
-                  <p className="text-xs text-[#5b6b7a]">
-                    Présélectionnée par le recruteur · Sollicitation d&apos;avis Manager
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  {(["FAVORABLE", "NEUTRAL", "RESERVATIONS"] as ManagerStance[]).map((stance) => (
-                    <Button
-                      key={stance}
-                      type="button"
-                      size="sm"
-                      variant={opinionSent["sarah"] === stance ? "default" : "outline"}
-                      onClick={() => setOpinionSent((prev) => ({ ...prev, sarah: stance }))}
-                      className={
-                        opinionSent["sarah"] === stance
-                          ? "bg-[#1e5a6e] text-white"
-                          : "border-[#e2e8f0]"
-                      }
-                    >
-                      {stance === "FAVORABLE"
-                        ? "Favorable"
-                        : stance === "NEUTRAL"
-                          ? "Neutre"
-                          : "Réserves"}
-                    </Button>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
+            {/* Démo seulement : cette carte n'est pas encore reliée au Backend. */}
+            {isMockAi() && (
+              <Card className="rounded-2xl border-[#e2e8f0] bg-white">
+                <CardHeader>
+                  <CardTitle className="text-base">
+                    Avis optionnel sur dossiers présélectionnés
+                  </CardTitle>
+                  <CardDescription>
+                    Lorsque le recruteur sollicite votre avis avant entretien.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-medium text-[#0d2b45]">
+                      Sarah Boudiaf — Analyste Données Bancaires
+                    </p>
+                    <p className="text-xs text-[#5b6b7a]">
+                      Présélectionnée par le recruteur · Sollicitation d&apos;avis Manager
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {(["FAVORABLE", "NEUTRAL", "RESERVATIONS"] as ManagerStance[]).map((stance) => (
+                      <Button
+                        key={stance}
+                        type="button"
+                        size="sm"
+                        variant={opinionSent["sarah"] === stance ? "default" : "outline"}
+                        onClick={() => setOpinionSent((prev) => ({ ...prev, sarah: stance }))}
+                        className={
+                          opinionSent["sarah"] === stance
+                            ? "bg-[#1e5a6e] text-white"
+                            : "border-[#e2e8f0]"
+                        }
+                      >
+                        {stance === "FAVORABLE"
+                          ? "Favorable"
+                          : stance === "NEUTRAL"
+                            ? "Neutre"
+                            : "Réserves"}
+                      </Button>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
 
             <Card className="rounded-2xl border-[#e2e8f0] bg-white">
               <CardHeader>
                 <CardTitle className="text-base">Double validation finale</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
+                {finalistsQuery.isPending && <LoadingState label="Chargement des dossiers..." />}
+                {finalistsQuery.isError && (
+                  <ErrorState
+                    message={finalistsQuery.error.message}
+                    onRetry={() => finalistsQuery.refetch()}
+                  />
+                )}
+                {finalistsQuery.isSuccess && finalists.length === 0 && (
+                  <EmptyState title="Aucun dossier transmis par le recruteur" />
+                )}
                 {finalists.map((item) => (
                   <div
-                    key={item.id}
+                    key={item.application_id}
                     className="space-y-3 rounded-xl border border-[#e2e8f0] p-4"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <p className="font-semibold text-[#0d2b45]">{item.candidateName}</p>
-                        <p className="text-xs text-[#5b6b7a]">{item.offerTitle}</p>
+                        <p className="font-semibold text-[#0d2b45]">{item.candidate_name}</p>
+                        <p className="text-xs text-[#5b6b7a]">{item.offer_title}</p>
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="text-xs text-[#5b6b7a]">Vote DRH :</span>
-                        <StatusBadge status={item.drhVote} />
+                        <StatusBadge status={item.drh_vote} />
                         <span className="text-xs text-[#5b6b7a]">Votre vote :</span>
-                        <StatusBadge status={item.managerVote} />
+                        <StatusBadge status={item.manager_vote} />
                       </div>
                     </div>
 
-                    <ScoreCard officialScore={item.officialScore} hasDivergence={item.hasDivergence} />
+                    <ScoreCard
+                      officialScore={item.official_score}
+                      scoreSpread={item.score_spread}
+                      hasDivergence={item.has_divergence}
+                      divergenceReasons={item.divergence_reasons}
+                    />
 
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        className="bg-[#1e5a6e] text-white hover:bg-[#164656]"
-                        onClick={() =>
-                          setFinalists((prev) =>
-                            prev.map((f) =>
-                              f.id === item.id ? { ...f, managerVote: "APPROVE" } : f,
-                            ),
-                          )
-                        }
-                      >
-                        Approuver
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="destructive"
-                        onClick={() =>
-                          setFinalists((prev) =>
-                            prev.map((f) =>
-                              f.id === item.id ? { ...f, managerVote: "REJECT" } : f,
-                            ),
-                          )
-                        }
-                      >
-                        Ne pas retenir
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          setFinalists((prev) =>
-                            prev.map((f) =>
-                              f.id === item.id
-                                ? { ...f, managerVote: "REQUEST_COMPLEMENT" }
-                                : f,
-                            ),
-                          )
-                        }
-                      >
-                        Demander un complément
-                      </Button>
-                    </div>
+                    {item.status.startsWith("FINAL_") ? (
+                      <StatusBadge status={item.status} />
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {(Object.keys(VOTE_LABELS) as ManagerVote[]).map((vote) => (
+                          <Button
+                            key={vote}
+                            type="button"
+                            size="sm"
+                            variant={
+                              vote === "APPROVE"
+                                ? "default"
+                                : vote === "REJECT"
+                                  ? "destructive"
+                                  : "outline"
+                            }
+                            onClick={() => {
+                              voteMutation.reset();
+                              setVoteModal({ finalist: item, vote });
+                            }}
+                          >
+                            {VOTE_LABELS[vote]}
+                          </Button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ))}
               </CardContent>
@@ -968,6 +974,34 @@ export function ManagerPage() {
           </div>
         )}
       </div>
+
+      <ConfirmModal
+        open={Boolean(voteModal)}
+        onOpenChange={(open) => !open && setVoteModal(null)}
+        title={
+          voteModal
+            ? `${VOTE_LABELS[voteModal.vote]} — ${voteModal.finalist.candidate_name}`
+            : "Votre vote"
+        }
+        description="Votre vote est journalisé. La décision n'est finale qu'avec l'accord de la DRH."
+        confirmLabel="Enregistrer mon vote"
+        requireReason
+        isLoading={voteMutation.isPending}
+        onConfirm={(comment) =>
+          voteModal &&
+          voteMutation.mutate({
+            id: voteModal.finalist.application_id,
+            vote: voteModal.vote,
+            comment,
+          })
+        }
+      >
+        {voteMutation.isError && (
+          <p role="alert" className="text-sm text-red-700">
+            Vote non enregistré : {voteMutation.error.message}
+          </p>
+        )}
+      </ConfirmModal>
     </AppShell>
   );
 }

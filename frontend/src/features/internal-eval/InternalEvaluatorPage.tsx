@@ -292,7 +292,7 @@ export function InternalEvaluatorPage() {
                             <p className="font-medium text-[#0d2b45]">
                               {iv.candidate_name ?? "Candidat"}
                             </p>
-                            <p className="text-[#5b6b7a]">Analyste Données Bancaires</p>
+                            <p className="text-[#5b6b7a]">{iv.offer_title ?? "—"}</p>
                           </td>
                           <td className="py-3.5 pr-4 text-xs text-[#0d2b45]">
                             {iv.status === "CANCELLED_EVALUATOR"
