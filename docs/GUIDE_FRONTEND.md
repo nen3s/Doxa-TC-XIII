@@ -123,7 +123,7 @@ Le mode mock ne reproduit pas toutes les règles (RBAC, transitions, audit). Il 
 
 - **Demandes** : liste réelle, revue (`APPROVED`, `NEEDS_CLARIFICATION`, `REFUSED`) via `/requests/{id}/review`, avec commentaire obligatoire et rechargement de la liste.
 - **Stratégies** : liste de démonstration locale (`INITIAL_STRATEGIES`), validation/rejet simulés localement. L'écran n'utilise pas encore `/offers/{id}/strategy/review`.
-- **Classement et décision** : appelle `getRanking("off-1")`, identifiant fixe de démonstration, et vote via `/applications/{id}/final-decision/vote` en mode réel. Le classement réel nécessite donc une offre dont l'UUID est `off-1`, ce qui n'existe pas en base ; c'est un point à corriger pour un usage réel.
+- **Classement et décision** : l'offre se choisit parmi les offres ouvertes ; « Analyser les avis » appelle `/ai/divergence-summary/{id}`.
 - **Audit** : liste réelle via `/audit-logs`.
 - **Rétention** : bouton de purge via `/admin/retention/purge` en mode réel.
 
@@ -132,7 +132,7 @@ Le mode mock ne reproduit pas toutes les règles (RBAC, transitions, audit). Il 
 - **Portefeuille** : offres réelles via `/offers`.
 - **Offre** : création de versions via `/offers/{id}/versions`, soumission de stratégie via `/offers/{id}/strategy`, clôture via `/offers/{id}/close`.
 - **Présélection** : candidatures via `/offers/{id}/applications` et décision via `/applications/{id}/preselect` avec motif.
-- **Limites de démonstration** : l'offre sélectionnée par défaut est `off-1` ; certains contenus (aperçu CV, extraits RAG, compteurs « 32 / 8 / 6 », pourcentages) proviennent de champs de mock ou de valeurs fixes. En mode réel, les champs absents du contrat Backend ne sont pas fournis.
+- **Limites de démonstration** : certains contenus (aperçu CV, extraits RAG, compteurs « 32 / 8 / 6 », pourcentages) proviennent de champs de mock ou de valeurs fixes. En mode réel, les champs absents du contrat Backend ne sont pas fournis.
 - **Transmission** : `transmitToDrh` est branché sur `/applications/{id}/transmit-to-drh`.
 
 ### 5.4 Évaluateur interne (`/coordinator`)
@@ -163,14 +163,13 @@ Le mode mock ne reproduit pas toutes les règles (RBAC, transitions, audit). Il 
 - **En-tête** : identité Doxa, badge HITL, rôle courant.
 - **Bandeau de transparence** : « Assistance IA — ne remplace pas la décision humaine ».
 - **Prompts rapides par rôle** : présélection/RAG pour le Recruteur, planification pour l'Évaluateur interne, synthèse pour l'Évaluateur opérationnel, structuration pour le Manager, divergences pour la DRH.
-- **Envoi** : `sendAiChat({session_id, message})` vers `POST {VITE_AI_URL}/ai/chat`, avec le JWT utilisateur. Le Frontend ne transmet pas `offer_id`.
+- **Envoi** : `sendAiChat({session_id, offer_id, message})` vers `POST {VITE_AI_URL}/ai/chat`, avec le JWT utilisateur. `offer_id` est l'offre affichée à l'écran (Recruteur, Centre de décision).
 - **Rendu** : message, citations cliquables avec section/extrait/avertissement, carte d'action proposée avec lignes avant/après.
 - **Confirmation / annulation** : boutons qui appellent `/ai/actions/{id}/confirm` et `/ai/actions/{id}/cancel` ; après confirmation, toutes les requêtes TanStack sont invalidées pour rafraîchir les écrans.
-- **Mode mock** : si `VITE_USE_MOCKS` ou jeton `mock:`, des réponses locales simulent RAG et reprogrammation. En mode réel, les erreurs Backend/LLM sont affichées dans le fil.
+- **Mode mock** : si `VITE_USE_MOCKS` ou jeton `mock:`, des réponses locales simulent l'IA et le bandeau « Mode démo : réponse fictive » s'affiche. En mode réel, les erreurs Backend/LLM sont affichées dans le fil.
 
 Limites actuelles de l'intégration :
 
-- le chat n'expose pas encore les routes IA-A (`/ai/rag/search`, `/ai/draft-request`, `/ai/draft-offer`, `/ai/divergence-summary`) alors que les prompts rapides RAG et divergences les suggèrent ;
 - `sessions` et actions HITL ne sont pas listées à la reconnexion ; une action non confirmée reste côté IA jusqu'à expiration ;
 - pas de rendu Markdown riche, seulement du texte.
 
@@ -203,10 +202,10 @@ npm test        # node --test tests/*.mjs
    - `api/candidate.ts` : mapper `full_name`/`interviews` et envoyer `interview_id`.
    - `api/interviews.ts` : envoyer `proposed_slots` + `evaluator_assignments` ; reprogrammation avec liste de créneaux ; indisponibilité avec un UUID valide.
    - Écran Évaluateur opérationnel : charger la vraie grille (`GET /offers/{id}/grid` ou depuis l'entretien), utiliser les vrais UUID de critères et envoyer `submit: true`.
-   - DRH : remplacer l'offre fixe `off-1` par une offre sélectionnée et brancher la revue des stratégies.
+   - DRH : brancher la revue des stratégies.
    - Recruteur / Manager : retirer les valeurs et listes de démonstration des écrans connectés.
-2. **Supprimer les IDs fixes** (`off-1`, `app-1`, `int-1`, `c1`, `eval-2`) des chemins réels ou les isoler strictement derrière le mode mock.
-3. **Brancher l'assistant sur les routes IA-A** (RAG cité, brouillons, synthèse de divergences) ou retirer les prompts rapides qui ne correspondent pas encore à `/ai/chat`.
+2. **Supprimer les IDs fixes** (`app-1`, `int-1`, `c1`, `eval-2`) des chemins réels ou les isoler strictement derrière le mode mock.
+3. **Écran Présélection** : la barre de recherche sémantique n'est pas reliée à l'IA ; utiliser l'assistant.
 4. **Tests d'interface** : ajouter des tests de composants et des scénarios de bout en bout pour les cinq rôles et le candidat.
 5. **Empaquetage** : les URLs `VITE_*` étant figées au build, prévoir une configuration par environnement dans la CI/CD ; garder `VITE_DEMO_MODE=false` en production.
 6. **Accessibilité et ergonomie** : les écrans couvrent les états clés, mais il n'y a pas d'audit d'accessibilité automatisé.

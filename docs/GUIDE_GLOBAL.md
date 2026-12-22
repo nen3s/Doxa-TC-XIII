@@ -112,7 +112,7 @@ Le fonctionnement détaillé, les garde-fous et les limites sont décrits dans [
 # Infrastructure complète
 docker compose up -d --build
 
-# Tests IA unitaires (mock, suites racine + ai + legacy)
+# Tests IA unitaires (mock, suites racine + ai)
 .\ai\run-tests.ps1
 
 # Tests IA réels (stack Docker démarrée + données de démonstration)
@@ -144,7 +144,7 @@ Points de contrôle après démarrage :
 Le Backend et le service IA sont couverts par des tests automatisés et implémentent le parcours complet. Le Frontend couvre les mêmes parcours en mode démonstration, mais son branchement sur l'API réelle reste partiel. À connaître avant une exploitation ou une démonstration connectée :
 
 - **Frontend partiellement branché.** Les pages Manager (demandes), DRH (revue, audit), Recruteur (offres, candidatures), Évaluateur interne (liste des entretiens) et Candidat appellent réellement l'API. Plusieurs écrans conservent cependant des données locales ou des identifiants fixes : stratégies DRH, classement `off-1`, finalistes Manager, matrice d'évaluateurs, critères figés et `app-1` côté évaluateur opérationnel. Surtout, certains contrats réels divergent encore du Backend : forme de la réponse candidat, création/reprogrammation d'entretien, indisponibilité de l'évaluateur opérationnel et soumission de sa grille. Le détail et la liste des alignements sont dans [GUIDE_FRONTEND.md](GUIDE_FRONTEND.md#9-limites-et-travaux-dalignement-prioritaires).
-- **Assistant IA.** Le drawer appelle `/ai/chat`. Les routes IA-A (RAG cité, brouillons, synthèse de divergences) existent et sont testées côté IA, mais ne sont pas encore routées depuis le chat ni consommées par le Frontend. Voir [GUIDE_IA.md](GUIDE_IA.md#12-tests-et-limites).
+- **Assistant IA.** Le chat couvre planification, questions, recherche CV, brouillons et divergences. Sa qualité avec le modèle réel reste à mesurer. Voir [GUIDE_IA.md](GUIDE_IA.md#12-tests-et-limites).
 - **Mode démo.** `VITE_USE_MOCKS=true` ou un jeton `mock:<ROLE>` bascule le client vers des réponses locales pour permettre une démonstration sans Backend. Ce mode ne vérifie aucune règle métier.
 - **Persistance HITL locale.** Les actions IA en attente sont stockées dans un fichier JSON (`ai/.cache/hitl_actions.json` par défaut). Cela survit à un redémarrage du service, mais reste adapté à une instance unique, pas à un cluster sans stockage partagé.
 - **Sessions IA en mémoire.** L'historique court de conversation est conservé dans le processus ; il est perdu au redémarrage.
