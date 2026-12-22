@@ -1,7 +1,9 @@
 # Backend Endpoint Implementation Split (BE-A vs BE-B)
 
-All **57** `/api/v1` endpoints are declared in `app/api/v1/routes.py` and mirrored in `backend/bruno/` for contract testing.
-Calendly OAuth/API/Webhook endpoints (6 endpoints) are declared and stubbed (`501 NOT_IMPLEMENTED`) — **do not integrate Calendly yet** until the core Doxa endpoints are implemented and verified in Bruno.
+The live API contract declares **52** `/api/v1` operations in
+[`openapi.json`](./openapi.json), mirrored in `backend/bruno/`. The BE-A/BE-B
+assignment tables below are historical planning material and may list routes
+that are not present in the current API; use OpenAPI as the source of truth.
 
 ---
 

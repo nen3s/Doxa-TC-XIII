@@ -1,6 +1,7 @@
 """End-to-end workflow, RBAC, magic-link, Calendly webhook, and mandatory security tests."""
 import hashlib
 import hmac
+from io import BytesIO
 import json
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -37,6 +38,7 @@ from app.models.tables import (
     User,
 )
 from app.services.calendly import generate_pkce_pair
+from app.services import object_storage
 
 
 @pytest_asyncio.fixture
@@ -250,3 +252,70 @@ async def test_calendly_webhook_signature_and_idempotency(async_client):
 def test_pkce_pair_generation():
     v, c = generate_pkce_pair()
     assert len(v) >= 43 and c != v
+
+
+@pytest.mark.asyncio
+async def test_candidate_magic_link_uploads_private_document(async_client, monkeypatch):
+    class MemoryS3:
+        def __init__(self):
+            self.objects = {}
+
+        def put_object(self, *, Bucket, Key, Body, **_):
+            self.objects[(Bucket, Key)] = Body
+
+        def get_object(self, *, Bucket, Key):
+            return {"Body": BytesIO(self.objects[(Bucket, Key)])}
+
+    client, sf = async_client
+    storage = MemoryS3()
+    monkeypatch.setattr(object_storage, "get_s3_client", lambda: storage)
+    monkeypatch.setattr(object_storage, "get_documents_bucket", lambda: "candidate-documents")
+
+    async with sf() as db:
+        manager = await _seed_user(db, Role.MANAGER)
+        recruiter = await _seed_user(db, Role.RECRUITER)
+        drh = await _seed_user(db, Role.DRH)
+        req = RecruitmentRequest(
+            requester_id=manager.id,
+            department="IT",
+            title="Backend Dev",
+            reason=RequestReason.CREATION,
+            locations=["Alger"],
+            headcount=1,
+            missions="Build APIs",
+            must_have_skills=["Python"],
+        )
+        db.add(req)
+        await db.flush()
+        offer = JobOffer(request_id=req.id, recruiter_id=recruiter.id, status=OfferStatus.OPEN)
+        db.add(offer)
+        await db.flush()
+        candidate = Candidate(email=f"upload-{uuid4().hex[:8]}@example.com", full_name="Upload Candidate")
+        db.add(candidate)
+        await db.flush()
+        application = Application(offer_id=offer.id, candidate_id=candidate.id)
+        db.add(application)
+        await db.commit()
+        token = create_magic_token(candidate.id, application.id)
+        drh_headers = _auth(drh)
+
+    uploaded = await client.post(
+        f"/api/v1/candidate/magic/{token}/documents",
+        data={"doc_type": "CV"},
+        files={"file": ("resume.pdf", b"%PDF-1.7\ncandidate resume", "application/pdf")},
+    )
+    assert uploaded.status_code == 201
+    assert uploaded.json()["doc_type"] == "CV"
+    assert uploaded.json()["filename"] == "resume.pdf"
+    document_id = uploaded.json()["id"]
+
+    downloaded = await client.get(f"/api/v1/documents/{document_id}/download", headers=drh_headers)
+    assert downloaded.status_code == 200
+    assert downloaded.content == b"%PDF-1.7\ncandidate resume"
+
+    invalid = await client.post(
+        f"/api/v1/candidate/magic/{token}/documents",
+        data={"doc_type": "CV"},
+        files={"file": ("resume.pdf", b"not a PDF", "application/pdf")},
+    )
+    assert invalid.status_code == 422

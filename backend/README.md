@@ -34,6 +34,29 @@ openssl rand -hex 32
 
 Do not commit `.env`.
 
+## Candidate document storage
+
+The candidate magic-link upload endpoint stores PDF/DOCX documents in a
+private Neon Object Storage bucket named by `DOCUMENTS_BUCKET` (default setup
+name: `candidate-documents`). Create that bucket as **private** on the same
+Neon branch as the database. Configure a branch credential with both
+`storage:read` and `storage:write` scopes; write-only credentials cannot serve
+downloads. Put the branch's S3 endpoint, credentials, and region in
+`backend/.env` using `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`,
+`AWS_SECRET_ACCESS_KEY`, and `AWS_REGION`. Keep these server-only credentials
+out of source control and never send them to the browser. Neon Object Storage
+is supported in `us-east-2`, `us-east-1`, `eu-central-1`, and `ap-southeast-1`.
+Neon requires path-style S3 addressing; the backend configures this
+automatically.
+
+Upload with `POST /api/v1/candidate/magic/{token}/documents` using multipart
+fields `file` and `doc_type` (`CV`, `COVER_LETTER`, `DIPLOMA`, or `OTHER`).
+The signed candidate link scopes the upload to its application. Downloads
+continue through `GET /api/v1/documents/{id}/download`, which enforces the
+existing application RBAC rules. Retention purge removes stored objects before
+clearing their database metadata. This endpoint stores the file and metadata;
+text extraction and RAG indexing remain separate processing steps.
+
 ## Install and run
 
 ```bash
