@@ -1,11 +1,9 @@
 import doxaEmpileInverse from "@/assets/doxa-empile-inverse.svg";
-import doxaLogoInverse from "@/assets/doxa-logo-inverse.svg";
-import doxaLogoLight from "@/assets/doxa-logo.svg";
+import doxaIconSauge from "@/assets/doxa-icone-sauge.svg";
 
 export function DoxaLogo({
   size = "md",
   layout = "row",
-  darkText = false,
 }: {
   size?: "md" | "lg";
   layout?: "row" | "stacked";
@@ -23,9 +21,9 @@ export function DoxaLogo({
 
   return (
     <img
-      src={darkText ? doxaLogoLight : doxaLogoInverse}
+      src={doxaIconSauge}
       alt="Doxa"
-      className={size === "lg" ? "h-9 w-auto" : "h-8 w-auto"}
+      className={size === "lg" ? "h-10 w-10" : "h-9 w-9"}
     />
   );
 }
