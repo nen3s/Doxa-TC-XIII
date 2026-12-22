@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     llm_model: str = ""
     embedding_model: str = ""
     embedding_dim: int = 1536
+    # Distance cosinus au-delà de laquelle un passage est hors sujet (calibré pour local-hash).
+    rag_max_distance: float = 0.9
     embedding_cache_path: Path = ROOT / "ai" / ".cache" / "embeddings.sqlite3"
     hitl_state_path: Path = ROOT / "ai" / ".cache" / "hitl_actions.json"
     hitl_action_ttl_seconds: int = 3600

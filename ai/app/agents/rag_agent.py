@@ -15,21 +15,26 @@ Responsabilités :
 from __future__ import annotations
 
 import asyncio
+import re
 
+import httpx
 from pydantic import BaseModel, Field
 
 from .. import llm
 from .evidence import build_citations
 from ..backend_client import BackendClient, BackendUnavailable
+from ..config import settings
 from ..llm import embed, LLMError
 from ..prompt_registry import load_prompt
 from ..schemas import AIResponse
 
 
-# --- Constantes ---
+NO_EVIDENCE = "Aucune preuve trouvée dans les dossiers autorisés"
 
-# Terme par défaut utilisé pour les extraits quand on cherche un mot-clé
-DEFAULT_TERM = "recherche"
+
+_FUNCTION_WORDS = set("a à au aux avec ce ces dans de des du en et la le les leur ont ou par pour qui quel quels "
+                      "quelle quelles que sur un une d l the of and in with for".split())
+
 
 class QueryRewrite(BaseModel):
     query: str = Field(min_length=1)
@@ -52,104 +57,73 @@ async def _normalize_query(question: str) -> str:
         return question
 
 
+def _excerpt_term(query: str, text: str) -> str | None:
+    """Mot de la recherche présent dans l'extrait, pour centrer la citation dessus."""
+    words = sorted(re.findall(r"\w{4,}", query), key=len, reverse=True)
+    return next((w for w in words if w.casefold() in text.casefold()), None)
+
+
+async def _add_names(client: BackendClient, hits: list[dict]) -> None:
+    """rag/search ne renvoie ni nom de fichier ni candidat : on les lit dans la candidature."""
+    unnamed = {h["application_id"] for h in hits if h["filename"] == h["document_id"] and h["application_id"]}
+    for application_id in unnamed:
+        try:
+            application = await client.application(application_id)
+        except httpx.HTTPError:
+            continue
+        files = {d["id"]: d["filename"] for d in application.get("documents", [])}
+        for hit in hits:
+            if hit["application_id"] == application_id:
+                hit["filename"] = files.get(hit["document_id"]) or hit["filename"]
+                hit["candidate"] = (application.get("candidate") or {}).get("full_name")
+
+
 async def answer_rag(
     question: str,
     offer_id: str | None = None,
     token: str | None = None,
     session_id: str = "default",
+    application_ids: list[str] | None = None,
 ) -> AIResponse:
-    """Return cited RAG evidence for the user's authorized scope.
-
-    Étapes :
-    1. Normaliser la requête avec le LLM.
-    2. Embedding de la requête (input_type="query").
-    3. Appel BackendClient.rag_search.
-    4. Gestion des résultats vides.
-    5. Construction des citations et message de réponse.
-    """
-    # ---- Étape 1 : Normalisation ----
-    normalized = await _normalize_query(question)
-
-    # ---- Étape 2 : Embedding de la requête ----
-    query_embedding = (
-        await asyncio.to_thread(embed, [normalized], input_type="query")
-    )[0]
-
-    # ---- Étape 3 : Recherche RAG via Backend ----
+    """Cherche dans les CV autorisés et cite les passages, preuves fortes d'abord."""
     if not token:
         raise ValueError("JWT utilisateur manquant pour la recherche RAG")
-    client = BackendClient(token=token)
+    query = await _normalize_query(question)
+    # local-hash compare des mots : « de » suffirait à rapprocher n'importe quels textes.
+    words = [w for w in query.split() if w.casefold() not in _FUNCTION_WORDS]
+    vector = (await asyncio.to_thread(embed, [" ".join(words) or query], input_type="query"))[0]
 
+    client = BackendClient(token=token)
     try:
-        rag_response = await client.rag_search(
-            query_embedding=query_embedding,
-            offer_id=offer_id,
-            top_k=8,
+        response = await client.rag_search(
+            query_embedding=vector, offer_id=offer_id, top_k=50 if application_ids else 8
         )
+        try:
+            hits = BackendClient.parse_hits(response.json())
+        except ValueError as exc:
+            raise BackendUnavailable("Réponse RAG du Backend non JSON") from exc
+        hits = [
+            h for h in hits
+            if (h.get("distance") is None or h["distance"] <= settings.rag_max_distance)
+            and (not application_ids or h["application_id"] in application_ids)
+        ][:8]
+        await _add_names(client, hits)
     finally:
         await client.close()
 
-    try:
-        hits = BackendClient.parse_hits(rag_response.json())
-    except ValueError as exc:
-        raise BackendUnavailable("Réponse RAG du Backend non JSON") from exc
-
-    # Vérifier s'il y a des résultats
     if not hits:
-        return AIResponse(
-            session_id=session_id,
-            message="Aucune preuve trouvée dans les dossiers autorisés",
-            citations=[],
-            proposed_action=None,
-        )
+        return AIResponse(session_id=session_id, message=NO_EVIDENCE)
 
-    # ---- Étape 4 : Construction des citations ----
-    # On cherche un terme clé dans la question pour les extraits
-    term = question.split()[0] if question.split() else DEFAULT_TERM
-    citations = build_citations(hits, term=term)
-
-    # ---- Étape 5 : Construction du message français ----
-    # Distinguir les preuves fortes (section EXPERIENCE) des faibles (warning)
-    strong_citations = [c for c in citations if c.warning is None and c.section == "EXPERIENCE"]
-    weak_citations = [c for c in citations if c.warning is not None or c.section != "EXPERIENCE"]
-
-    # Construction du message
+    citations = [c for h in hits for c in build_citations([h], term=_excerpt_term(query, h["text"]))]
+    candidates = {h["document_id"]: h.get("candidate") or h["filename"] for h in hits}
+    strong = list(dict.fromkeys(candidates[c.document_id] for c in citations if c.warning is None))
+    weak = [n for n in dict.fromkeys(candidates[c.document_id] for c in citations) if n not in strong]
     parts = []
-    if strong_citations:
-        parts.append(
-            f"J'ai trouvé {len(strong_citations)} profil(s) avec une expérience "
-            "concernante correspondante :"
-        )
-        for cit in strong_citations[:3]:  # Max 3 citations fortes
-            parts.append(f"- [{cit.section}] {cit.filename} : {cit.excerpt}")
-        if len(strong_citations) > 3:
-            parts.append(f"... et {len(strong_citations) - 3} autre(s) profil(s).")
-
-    if weak_citations:
-        if parts:
-            parts.append("")  # ligne vide
-        warnings_noted = False
-        for cit in weak_citations[:3]:  # Max 3 citations faibles
-            if cit.warning:
-                if not warnings_noted:
-                    parts.append("⚠️  Avertissements (preuves faibles) :")
-                    warnings_noted = True
-                parts.append(f"- [{cit.section}] {cit.filename} : {cit.excerpt} "
-                              f"({cit.warning})")
-            else:
-                parts.append(f"- [{cit.section}] {cit.filename} : {cit.excerpt}")
-        if len(weak_citations) > 3:
-            parts.append(f"... et {len(weak_citations) - 3} autre(s) citation(s) avec avertissement.")
-
-    # Si aucune citation n'a pu être extraite (cas edge)
-    if not parts:
-        parts.append("Aucune preuve trouvée dans les dossiers autorisés")
-
-    message = " ".join(parts)
-
-    return AIResponse(
-        session_id=session_id,
-        message=message,
-        citations=citations,
-        proposed_action=None,
-    )
+    if strong:
+        parts.append(f"Expérience professionnelle citée pour {len(strong)} candidat(s) : {', '.join(strong)}.")
+    if weak:
+        parts.append(f"Preuve à vérifier pour {len(weak)} candidat(s) : {', '.join(weak)}.")
+    parts.append("Les passages cités sont ci-dessous. La présélection reste votre décision.")
+    # Tri stable : preuves sans avertissement d'abord, puis par proximité.
+    citations.sort(key=lambda c: c.warning is not None)
+    return AIResponse(session_id=session_id, message="\n".join(parts), citations=citations)

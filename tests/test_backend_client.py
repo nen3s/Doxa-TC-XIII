@@ -217,6 +217,7 @@ def test_parse_hits_accepts_real_backend_rag_hit_list():
             "section": "UNKNOWN",
             "page": 2,
             "text": "Expérience Power BI en banque.",
+            "distance": 0.12,
         }
     ]
 

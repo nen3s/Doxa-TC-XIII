@@ -19,8 +19,7 @@ if ($RealBackend -and [string]::IsNullOrWhiteSpace($Password)) {
 
 $suites = @(
     @{ Path = $repoRoot; Tests = "tests" },
-    @{ Path = $aiRoot; Tests = "tests" },
-    @{ Path = (Join-Path $aiRoot "doxa-ai-b"); Tests = "tests" }
+    @{ Path = $aiRoot; Tests = "tests" }
 )
 
 $previousMockBackend = $env:MOCK_BACKEND

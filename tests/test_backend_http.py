@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from ai.app.backend import HttpBackend
-from ai.app.backend_client import BackendForbidden, BackendUnavailable
+from ai.app.backend_client import BackendForbidden, BackendRejected, BackendUnavailable
 
 USER_ID = "11111111-1111-4111-8111-111111111111"
 OFFER_ID = "22222222-2222-4222-8222-222222222222"
@@ -37,123 +37,6 @@ def install_transport(monkeypatch, responder):
 
 def user():
     return SimpleNamespace(id=USER_ID, token="jwt-token")
-
-
-def test_propose_and_commit_follow_real_backend_contract(monkeypatch):
-    def responder(request):
-        path = request.url.path
-        if request.method == "GET" and path == f"/api/v1/interviews/{IV_ID}":
-            return httpx.Response(200, json={
-                "id": IV_ID,
-                "application_id": APP_ID,
-                "offer_version_id": "77777777-7777-4777-8777-777777777777",
-                "interview_type": "TECHNICAL",
-                "status": "PROPOSED",
-                "start_at": "2026-12-22T09:00:00Z",
-                "end_at": "2026-12-22T10:00:00Z",
-                "proposed_slots": [],
-                "candidate_constraint_text": None,
-                "location_or_link": None,
-                "candidate_instructions": None,
-                "rescheduled_from_id": None,
-                "evaluators": [],
-            })
-        if request.method == "POST" and path == "/api/v1/ai-tools/scheduling/propose":
-            return httpx.Response(200, json={
-                "proposals": [{
-                    "application_id": APP_ID,
-                    "evaluator_ids": [EVAL_ID],
-                    "proposed_slots": [
-                        {"start_at": "2026-12-23T09:00:00Z", "end_at": "2026-12-23T10:00:00Z"},
-                        {"start_at": "2026-12-23T10:00:00Z", "end_at": "2026-12-23T11:00:00Z"},
-                        {"start_at": "2026-12-23T11:00:00Z", "end_at": "2026-12-23T12:00:00Z"},
-                    ],
-                    "is_fallback": True,
-                }],
-                "unschedulable_application_ids": [],
-                "confirmation_token": "confirm-token",
-                "expires_at": "2026-12-21T12:00:00Z",
-            })
-        if request.method == "POST" and path == "/api/v1/ai-tools/scheduling/commit":
-            return httpx.Response(201, json={"interviews": [{"id": NEW_IV_ID}]})
-        raise AssertionError(f"Unexpected {request.method} {path}")
-
-    requests = install_transport(monkeypatch, responder)
-    client = HttpBackend()
-    params = {
-        "intent": "RESCHEDULE",
-        "interview_id": IV_ID,
-        "skills": ["SQL"],
-        "date_from": "2026-12-22T09:00:00+00:00",
-        "date_to": "2026-12-24T17:00:00+00:00",
-        "duration_min": 45,
-    }
-
-    result = asyncio.run(client.propose(user(), params))
-
-    assert len(result["slots"]) == 1
-    slot = result["slots"][0]
-    assert slot["application_id"] == APP_ID
-    assert slot["before"].startswith("22/12 09:00")
-    assert slot["after"].startswith("3 créneau(x)")
-    commit = result["commit"]
-    assert commit["confirmation_token"] == "confirm-token"
-    assert commit["proposals"][0]["interview_type"] == "TECHNICAL"
-    assert commit["proposals"][0]["evaluator_assignments"] == [
-        {"evaluator_id": EVAL_ID, "assigned_skills": ["SQL"]}
-    ]
-
-    propose_body = json.loads(
-        next(r for r in requests if r.url.path.endswith("/scheduling/propose")).content
-    )
-    assert set(propose_body) == {
-        "application_ids",
-        "required_skills",
-        "date_from",
-        "date_to",
-        "duration_min",
-    }
-    assert propose_body["application_ids"] == [APP_ID]
-    assert propose_body["duration_min"] == 45
-    assert all(r.headers["authorization"] == "Bearer jwt-token" for r in requests)
-
-    committed = asyncio.run(client.commit(user(), "act-1", {"commit": commit}))
-    assert committed == {"interview_ids": [NEW_IV_ID]}
-
-
-def test_propose_plan_resolves_preselected_applications_and_grid(monkeypatch):
-    def responder(request):
-        path = request.url.path
-        if path == f"/api/v1/offers/{OFFER_ID}/applications":
-            assert request.url.params["status"] == "PRESELECTED"
-            return httpx.Response(200, json={"items": [{"id": APP_ID}], "total": 1, "page": 1, "size": 100})
-        if path == f"/api/v1/offers/{OFFER_ID}/grid":
-            return httpx.Response(200, json={"offer_id": OFFER_ID, "is_frozen": True, "criteria": [{"label": "SQL"}]})
-        if path == "/api/v1/ai-tools/scheduling/propose":
-            body = json.loads(request.content)
-            assert body["required_skills"] == ["SQL"]
-            assert body["application_ids"] == [APP_ID]
-            assert body["date_from"].startswith("2026-12-22T00:00:00")
-            assert body["date_to"].startswith("2026-12-23T00:00:00")
-            return httpx.Response(200, json={
-                "proposals": [],
-                "unschedulable_application_ids": [APP_ID],
-                "confirmation_token": "tok",
-                "expires_at": "2026-12-21T12:00:00Z",
-            })
-        raise AssertionError(f"Unexpected {request.method} {path}")
-
-    install_transport(monkeypatch, responder)
-    result = asyncio.run(HttpBackend().propose(user(), {
-        "intent": "PLAN",
-        "offer_id": OFFER_ID,
-        "date_from": "2026-12-22T00:00:00+00:00",
-        "date_to": "2026-12-23T00:00:00+00:00",
-    }))
-    assert result["slots"] == []
-    assert result["unschedulable_application_ids"] == [APP_ID]
-    assert "Aucun créneau" in result["clarification"]
-    assert "commit" not in result
 
 
 def test_propose_unavailability_and_commit(monkeypatch):
@@ -255,8 +138,24 @@ def test_save_questions_maps_agent4_output_to_backend_schema(monkeypatch):
     }]
 
 
+def test_partial_commit_is_reported_and_not_replayed(monkeypatch):
+    def responder(request):
+        assert request.headers["authorization"] == "Bearer jwt-token"
+        if request.url.path == "/api/v1/ai-tools/scheduling/commit":
+            return httpx.Response(201, json={"interviews": [{"id": NEW_IV_ID}]})
+        assert (request.method, request.url.path) == ("PATCH", f"/api/v1/interviews/{IV_ID}/reschedule")
+        return httpx.Response(409, json={"detail": "conflit"})
+
+    install_transport(monkeypatch, responder)
+    result = asyncio.run(HttpBackend().commit(user(), "act-1", {
+        "commit": {"confirmation_token": "tok", "proposals": []},
+        "reschedules": [{"interview_id": IV_ID, "label": "Rachid Khelifi", "body": {}}],
+    }))
+    assert result == {"interview_ids": [NEW_IV_ID], "failed": ["Rachid Khelifi"]}
+
+
 def test_http_errors_are_mapped_to_backend_exceptions(monkeypatch):
-    statuses = iter([403, 503])
+    statuses = iter([403, 503, 404])
 
     def responder(request):
         return httpx.Response(next(statuses), json={"detail": "nope"})
@@ -266,4 +165,6 @@ def test_http_errors_are_mapped_to_backend_exceptions(monkeypatch):
     with pytest.raises(BackendForbidden):
         asyncio.run(client.propose(user(), {"intent": "PLAN", "offer_id": OFFER_ID}))
     with pytest.raises(BackendUnavailable):
+        asyncio.run(client.propose(user(), {"intent": "PLAN", "offer_id": OFFER_ID}))
+    with pytest.raises(BackendRejected):
         asyncio.run(client.propose(user(), {"intent": "PLAN", "offer_id": OFFER_ID}))

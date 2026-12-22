@@ -13,13 +13,13 @@ BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000").rstrip("/")
 AI_URL = os.getenv("AI_URL", "http://localhost:8001").rstrip("/")
 PASSWORD = os.getenv("DOXA_E2E_PASSWORD", "")
 INTERNAL_EMAIL = os.getenv(
-    "DOXA_E2E_INTERNAL_EMAIL", "internal.evaluator@doxa-smoke.com"
+    "DOXA_E2E_INTERNAL_EMAIL", "coord@doxa.dz"
 )
 OPERATIONAL_EMAIL = os.getenv(
-    "DOXA_E2E_OPERATIONAL_EMAIL", "op.evaluator@doxa-smoke.com"
+    "DOXA_E2E_OPERATIONAL_EMAIL", "mehdi@doxa.dz"
 )
 RECRUITER_EMAIL = os.getenv(
-    "DOXA_E2E_RECRUITER_EMAIL", "recruiter@doxa-smoke.com"
+    "DOXA_E2E_RECRUITER_EMAIL", "ines@doxa.dz"
 )
 
 
@@ -111,7 +111,7 @@ def test_planning_uses_real_backend_and_cancel_writes_nothing(
     assert action is not None, data
 
     payload = action["payload"]
-    assert payload.get("slots"), payload
+    assert action["diff_rows"], action
     commit = payload.get("commit")
     assert commit and commit.get("confirmation_token"), payload
     assert commit.get("proposals"), payload

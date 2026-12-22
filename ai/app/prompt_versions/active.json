@@ -2,9 +2,9 @@
   "divergence_summary": "v1",
   "need_offer": "v1",
   "need_request": "v1",
-  "orchestrator": "v2",
+  "orchestrator": "v3",
   "rag_query_rewrite": "v1",
   "scheduling_slot_filter": "v1",
-  "questions": "v1",
+  "questions": "v2",
   "grill_me": "v1"
 }

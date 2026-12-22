@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import math
@@ -12,52 +13,67 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from .config import settings
-from .exceptions import EmbeddingDimensionError, LLMError
+from .exceptions import EmbeddingDimensionError, LLMConfigError, LLMError
+
+RETRY_STATUS = {429, 500, 502, 503, 504}
 
 
 def _headers() -> dict[str, str]:
     if not settings.llm_api_key:
-        raise LLMError("LLM_API_KEY n'est pas configurée")
+        raise LLMConfigError("LLM_API_KEY n'est pas configurée")
     return {"Authorization": f"Bearer {settings.llm_api_key}"}
 
 
 def extract_json(text: str) -> dict[str, Any]:
+    """Retourne le dernier objet JSON complet du texte, hors blocs <think>."""
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
-    start, end = text.find("{"), text.rfind("}")
-    if start < 0 or end < start:
+    decoder, position, found = json.JSONDecoder(), 0, None
+    while (start := text.find("{", position)) >= 0:
+        try:
+            value, position = decoder.raw_decode(text, start)
+        except json.JSONDecodeError:
+            position = start + 1
+            continue
+        found = value
+    if not isinstance(found, dict):
         raise ValueError("aucun objet JSON dans la réponse")
-    result = json.loads(text[start : end + 1])
-    if not isinstance(result, dict):
-        raise ValueError("un objet JSON était attendu")
-    return result
+    return found
 
 
 def _sleep(attempt: int) -> None:
     time.sleep(2 ** (attempt - 1))
 
 
-def _extract_json(response_text: str) -> Any:
-    """Extrait un JSON du texte de réponse, même entouré de texte."""
-    text = response_text.strip()
+def _chat_body(messages: list[dict[str, str]]) -> dict[str, Any]:
+    if not settings.llm_model:
+        raise LLMConfigError("LLM_MODEL n'est pas configuré")
+    return {
+        "model": settings.llm_model,
+        "messages": messages,
+        "temperature": 0,
+        "max_tokens": 4000,
+    }
 
-    # Essayer de parser le texte entier d'abord
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        pass
 
-    # Chercher un bloc JSON {...} ou [...]
-    start = text.find("{")
-    end = text.rfind("}")
-    if start >= 0 and end > start:
-        candidate = text[start : end + 1]
-        try:
-            return json.loads(candidate)
-        except json.JSONDecodeError:
-            pass
+def _chat_content(data: Any) -> str:
+    choices = data.get("choices") if isinstance(data, dict) else None
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        raise LLMError("Réponse fournisseur invalide : aucun choix exploitable")
+    if choices[0].get("finish_reason") == "length":
+        raise LLMError("Réponse fournisseur tronquée")
+    message = choices[0].get("message")
+    if not isinstance(message, dict):
+        raise LLMError("Réponse fournisseur invalide : message absent")
+    content = message.get("content")
+    if content is not None and not isinstance(content, str):
+        raise LLMError("Réponse fournisseur invalide : contenu textuel attendu")
+    return content or ""
 
-    # Aucune extraction possible
-    raise LLMError(f"Impossible d'extraire du JSON de la réponse : {response_text[:100]!r}")
+
+def _is_transient(exc: httpx.HTTPError) -> bool:
+    if isinstance(exc, httpx.HTTPStatusError):
+        return exc.response.status_code in RETRY_STATUS
+    return isinstance(exc, httpx.RequestError)
 
 
 LOCAL_EMBEDDING_MODEL = "local-hash"
@@ -128,7 +144,7 @@ def embed(texts: list[str], input_type: str = "passage") -> list[list[float]]:
             )
             response.raise_for_status()
         except httpx.HTTPStatusError as e:
-            if e.response.status_code in (429, 500, 502, 503, 504) and attempt < 3:
+            if e.response.status_code in RETRY_STATUS and attempt < 3:
                 _sleep(attempt)
                 continue
             raise LLMError(f"Erreur HTTP de l'API d'embedding : {e}") from e
@@ -175,103 +191,52 @@ def embed(texts: list[str], input_type: str = "passage") -> list[list[float]]:
 
 
 def chat_json(system: str, user: str) -> dict:
-    """Appelle le LLM via chat/completions et retourne le dictionnaire JSON parsé.
-
-    POST {llm_base_url}/chat/completions
-    Corps : { model, temperature, messages: [{role: "system", content}, {role: "user", content}] }
-    Sortie : dict parsé depuis la réponse JSON.
-    """
-    base_url = settings.llm_base_url
-    model = settings.llm_model
-
-    if not model:
-        raise LLMError("Paramètre llm_model manquant dans les settings")
-
-    url = f"{base_url.rstrip('/')}/chat/completions"
-    payload = {
-        "model": model,
-        "temperature": 0.2,
-        "messages": [
-            {"role": "system", "content": system},
-            {"role": "user", "content": user},
-        ],
-    }
+    """Appelle le LLM et retourne l'objet JSON de sa réponse (une relance au plus)."""
+    body = _chat_body([
+        {"role": "system", "content": system},
+        {"role": "user", "content": user},
+    ])
     headers = _headers()
-
-    for attempt in range(1, 3):  # 1 relance max si JSON invalide
+    for attempt in range(1, 3):
         try:
             response = httpx.post(
-                url,
-                json=payload,
+                f"{settings.llm_base_url.rstrip('/')}/chat/completions",
+                json=body,
                 headers=headers,
                 timeout=settings.ai_timeout_seconds,
             )
             response.raise_for_status()
-            data = response.json()
-
-            # L'API NVIDIA peut renvoyer la réponse sous forme de texte entourant du JSON
-            choices = data.get("choices")
-            if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
-                raise LLMError("Réponse du chat LLM sans choix exploitable")
-            message = choices[0].get("message")
-            if not isinstance(message, dict):
-                raise LLMError("Réponse du chat LLM sans message")
-            raw_message = message.get("content", "")
-            if not isinstance(raw_message, str):
-                raise LLMError("Contenu de réponse LLM invalide")
-
-            result = _extract_json(raw_message)
-            if not isinstance(result, dict):
-                raise LLMError("La réponse extraite n'est pas un dictionnaire")
-
-            return result
-
-        except (json.JSONDecodeError, LLMError):
-            if attempt < 2:
-                continue
-            raise LLMError("Impossible d'extraire un JSON valide de la réponse LLM")
-        except httpx.HTTPStatusError as e:
-            if e.response.status_code in (500, 502, 503, 504) and attempt < 2:
-                continue
-            raise LLMError(f"Erreur HTTP de l'API chat : {e}") from e
-        except httpx.RequestError as e:
-            if attempt < 2:
-                continue
-            raise LLMError(f"Erreur de connexion pour le chat LLM : {e}") from e
-
+            return extract_json(_chat_content(response.json()))
+        except (ValueError, LLMError) as exc:
+            if attempt == 2:
+                raise LLMError(f"Réponse LLM inexploitable : {exc}") from exc
+        except httpx.HTTPError as exc:
+            if attempt == 2 or not _is_transient(exc):
+                raise LLMError(f"Erreur de l'API chat : {exc}") from exc
+            _sleep(attempt)
     raise LLMError("Toutes les tentatives d'appel LLM ont échoué")
 
 
 async def chat(messages: list[dict[str, str]]) -> str:
+    body = _chat_body(messages)
     headers = _headers()
-    try:
-        async with httpx.AsyncClient(timeout=settings.ai_timeout_seconds) as client:
-            response = await client.post(
-                f"{settings.llm_base_url.rstrip('/')}/chat/completions",
-                headers=headers,
-                json={
-                    "model": settings.llm_model,
-                    "messages": messages,
-                    "temperature": 0.2,
-                    "max_tokens": 2000,
-                },
-            )
-            response.raise_for_status()
-            data = response.json()
-            if not isinstance(data, dict):
-                raise LLMError("Réponse fournisseur invalide : objet JSON attendu")
-            choices = data.get("choices")
-            if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
-                raise LLMError("Réponse fournisseur invalide : aucun choix exploitable")
-            message = choices[0].get("message")
-            if not isinstance(message, dict):
-                raise LLMError("Réponse fournisseur invalide : message absent")
-            content = message.get("content")
-            if content is not None and not isinstance(content, str):
-                raise LLMError("Réponse fournisseur invalide : contenu textuel attendu")
-            return content or ""
-    except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
-        raise LLMError(str(exc)) from exc
+    async with httpx.AsyncClient(timeout=settings.ai_timeout_seconds) as client:
+        for attempt in range(1, 3):
+            try:
+                response = await client.post(
+                    f"{settings.llm_base_url.rstrip('/')}/chat/completions",
+                    headers=headers,
+                    json=body,
+                )
+                response.raise_for_status()
+                return _chat_content(response.json())
+            except httpx.HTTPError as exc:
+                if attempt == 2 or not _is_transient(exc):
+                    raise LLMError(f"Erreur de l'API chat : {exc}") from exc
+                await asyncio.sleep(attempt)
+            except ValueError as exc:
+                raise LLMError(f"Réponse fournisseur invalide : {exc}") from exc
+    raise LLMError("Toutes les tentatives d'appel LLM ont échoué")
 
 
 async def structured(system: str, user: str, model: type[BaseModel]):

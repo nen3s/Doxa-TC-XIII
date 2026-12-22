@@ -24,6 +24,25 @@ PERMISSIONS = {
     "RESCHEDULE": {"INTERNAL_EVALUATOR"},
     "UNAVAILABLE": {"OPERATIONAL_EVALUATOR"},
     "QUESTIONS": {"INTERNAL_EVALUATOR", "OPERATIONAL_EVALUATOR"},
+    "SEARCH_CV": {"RECRUITER", "INTERNAL_EVALUATOR", "OPERATIONAL_EVALUATOR", "DRH"},
+    "DRAFT": {"MANAGER", "RECRUITER"},
+    "DIVERGENCE": {"DRH", "RECRUITER"},
+}
+ACTION_LABELS = {
+    "PLAN": "planifier des entretiens",
+    "RESCHEDULE": "reprogrammer des entretiens",
+    "UNAVAILABLE": "signaler votre indisponibilité",
+    "QUESTIONS": "préparer des questions d'entretien",
+    "SEARCH_CV": "rechercher une expérience dans les CV autorisés",
+    "DRAFT": "rédiger un brouillon de besoin ou d'offre",
+    "DIVERGENCE": "résumer les avis divergents sur un candidat",
+}
+ROLE_LABELS = {
+    "MANAGER": "le manager",
+    "DRH": "la DRH",
+    "RECRUITER": "le recruteur",
+    "INTERNAL_EVALUATOR": "l'évaluateur interne",
+    "OPERATIONAL_EVALUATOR": "l'évaluateur opérationnel",
 }
 
 
@@ -62,3 +81,15 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(bearer)) -
 
 def allowed(intent: str, role: str) -> bool:
     return role in PERMISSIONS.get(intent, set())
+
+
+def capabilities(role: str) -> str:
+    return ", ".join(label for intent, label in ACTION_LABELS.items() if allowed(intent, role))
+
+
+def denied_message(intent: str, role: str) -> str:
+    owners = " ou ".join(ROLE_LABELS[r] for r in ROLE_LABELS if r in PERMISSIONS[intent])
+    return (
+        f"Votre rôle ne permet pas de {ACTION_LABELS[intent]} : c'est réservé à {owners}. "
+        f"Je peux vous aider à {capabilities(role)}."
+    )
