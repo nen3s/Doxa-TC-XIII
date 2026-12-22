@@ -14,6 +14,13 @@ L'upload réel exige un mapping complet (`cv_file`, `document_id` — UUID du do
 python seed\ingest_chunks.py --send --input-dir seed\raw --mapping seed\mapping.csv
 ```
 
+Après `python -m app.scripts.seed` (depuis `backend/`), les vecteurs sont factices et la recherche dans les CV ne trouve rien. Réindexez les documents avec un JWT DRH ou recruteur (présent dans `backend/seed_output.json`) :
+
+```powershell
+$env:INGEST_JWT = "<jwt>"
+python seed\reindex_backend.py
+```
+
 Ce dossier versionné doit contenir uniquement :
 - les scripts de mapping / import idempotent vers PostgreSQL (`BE-B`) ;
 - les scripts d'ingestion / chunking vers `/api/v1/ai-tools/chunks/upsert` (`AI-A`) ;
