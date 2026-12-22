@@ -1,15 +1,15 @@
 """Routes IA-A : clarification du besoin, RAG et divergences."""
+import asyncio
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from .agents.divergence_agent import divergence_summary
+from .agents.divergence_agent import divergence_summary, summarize_application
 from .agents.need_agent import draft_offer_from_text, draft_request
 from .agents.rag_agent import answer_rag
-from .backend_client import BackendForbidden, BackendUnavailable
-from .guard import User, current_user
-from .llm import LLMError
+from .backend import backend
+from .guard import PERMISSIONS, User, current_user
 from .schemas import AIResponse
 
 router = APIRouter(prefix="/ai", tags=["IA-A"])
@@ -26,7 +26,8 @@ class RagRequest(BaseModel):
 
 
 class DivergenceRequest(BaseModel):
-    ranking_data: dict[str, Any]
+    # Absent : le service lit lui-même le classement et les avis dans le Backend.
+    ranking_data: dict[str, Any] | None = None
     evaluator_comments: str = ""
     manager_comments: str = ""
 
@@ -80,22 +81,15 @@ def api_draft_offer(
 async def api_rag_search(
     payload: RagRequest,
     user: User = Depends(
-        require_roles("DRH", "RECRUITER", "OPERATIONAL_EVALUATOR")
+        require_roles(*PERMISSIONS["SEARCH_CV"])
     ),
 ):
-    try:
-        return await answer_rag(
-            payload.question,
-            offer_id=payload.offer_id,
-            token=user.token,
-            session_id=payload.session_id,
-        )
-    except BackendForbidden as exc:
-        raise HTTPException(status_code=403, detail="Accès refusé pour ce périmètre") from exc
-    except BackendUnavailable as exc:
-        raise HTTPException(status_code=503, detail="Backend temporairement indisponible") from exc
-    except LLMError as exc:
-        raise HTTPException(status_code=503, detail="Service LLM temporairement indisponible") from exc
+    return await answer_rag(
+        payload.question,
+        offer_id=payload.offer_id,
+        token=user.token,
+        session_id=payload.session_id,
+    )
 
 
 @router.post(
@@ -103,16 +97,22 @@ async def api_rag_search(
     response_model=AIResponse,
     description="Agent 4 : synthèse d'aide à la décision",
 )
-def api_divergence_summary(
+async def api_divergence_summary(
     application_id: str,
     payload: DivergenceRequest,
     user: User = Depends(require_roles("DRH", "RECRUITER")),
 ):
-    summary = divergence_summary(
-        payload.ranking_data,
-        payload.evaluator_comments,
-        payload.manager_comments,
-    )
+    if payload.ranking_data is None:
+        summary = await summarize_application(backend, user, application_id)
+        if summary is None:
+            raise HTTPException(404, "Aucune évaluation soumise pour cette candidature")
+    else:
+        summary = await asyncio.to_thread(
+            divergence_summary,
+            payload.ranking_data,
+            payload.evaluator_comments,
+            payload.manager_comments,
+        )
     return AIResponse(
         session_id=f"sess-divergence-{application_id}",
         message=summary.summary_text,

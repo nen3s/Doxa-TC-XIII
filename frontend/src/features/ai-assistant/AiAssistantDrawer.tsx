@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Check, FileText, Send, Sparkles, X } from "lucide-react";
-import { cancelAiAction, confirmAiAction, sendAiChat } from "@/api/ai";
-import { tokenStore, USE_MOCKS } from "@/api/client";
+import { cancelAiAction, confirmAiAction, isMockAi, sendAiChat } from "@/api/ai";
 import type { Role } from "@/api/enums";
 import type { AIResponse } from "@/api/types";
+import { MockAiNotice } from "@/components/MockAiNotice";
 import { ROLE_LABELS } from "@/components/StatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,14 +13,17 @@ import { Input } from "@/components/ui/input";
 const QUICK_PROMPTS: Record<Exclude<Role, "CANDIDATE">, string[]> = {
   RECRUITER: [
     "Quels candidats ont une vraie expérience Power BI en banque ?",
-    "Résume les points forts et alertes de présélection.",
+    "Rédige un brouillon pour cette offre",
   ],
   INTERNAL_EVALUATOR: [
-    "Reprogramme les entretiens de Mehdi vers des créneaux libres",
+    "Reprogramme les entretiens annulés de Mehdi",
     "Organise les entretiens des candidats présélectionnés",
   ],
-  OPERATIONAL_EVALUATOR: ["Résume le parcours du candidat sur mes compétences assignées"],
-  MANAGER: ["Aide-moi à structurer ce besoin de recrutement"],
+  OPERATIONAL_EVALUATOR: [
+    "Prépare les questions de mon prochain entretien",
+    "Je suis indisponible demain",
+  ],
+  MANAGER: ["Aide-moi à structurer un besoin de recrutement"],
   DRH: ["Résume les divergences entre évaluateurs sur cette offre"],
 };
 
@@ -30,6 +33,8 @@ interface ChatTurn {
   text: string;
   response?: AIResponse;
   actionHandled?: "confirmed" | "cancelled";
+  actionResult?: string;
+  actionPending?: boolean;
 }
 
 function getMockAiReply(role: Exclude<Role, "CANDIDATE">, prompt: string): AIResponse {
@@ -82,24 +87,26 @@ export function AiAssistantDrawer({
   open,
   onClose,
   role,
+  offerId,
 }: {
   open: boolean;
   onClose: () => void;
   role: Exclude<Role, "CANDIDATE">;
+  offerId?: string;
 }) {
   const queryClient = useQueryClient();
   const [input, setInput] = useState("");
   const [sessionId, setSessionId] = useState<string | undefined>(undefined);
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const isMockMode = USE_MOCKS || (tokenStore.get() ?? "").startsWith("mock:");
+  const isMockMode = isMockAi();
 
   const chatMutation = useMutation({
     mutationFn: async (message: string) => {
       if (isMockMode) {
         return getMockAiReply(role, message);
       }
-      return sendAiChat({ session_id: sessionId, message });
+      return sendAiChat({ session_id: sessionId, offer_id: offerId, message });
     },
     onSuccess: (res) => {
       setErrorMsg(null);
@@ -126,23 +133,35 @@ export function AiAssistantDrawer({
     chatMutation.mutate(clean);
   }
 
-  async function handleConfirmAction(turnId: string, actionId: string) {
-    if (!isMockMode) {
-      await confirmAiAction(actionId);
+  function updateTurn(turnId: string, changes: Partial<ChatTurn>) {
+    setTurns((prev) => prev.map((t) => (t.id === turnId ? { ...t, ...changes } : t)));
+  }
+
+  async function settleAction(turnId: string, settle: () => Promise<Partial<ChatTurn>>) {
+    setErrorMsg(null);
+    updateTurn(turnId, { actionPending: true });
+    try {
+      updateTurn(turnId, await settle());
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "L'action n'a pas abouti — réessayer");
+    } finally {
+      updateTurn(turnId, { actionPending: false });
     }
-    setTurns((prev) =>
-      prev.map((t) => (t.id === turnId ? { ...t, actionHandled: "confirmed" } : t)),
-    );
+  }
+
+  async function handleConfirmAction(turnId: string, actionId: string) {
+    await settleAction(turnId, async () => {
+      const { message } = await confirmAiAction(actionId);
+      return { actionHandled: "confirmed", actionResult: message };
+    });
     await queryClient.invalidateQueries();
   }
 
   async function handleCancelAction(turnId: string, actionId: string) {
-    if (!isMockMode) {
+    await settleAction(turnId, async () => {
       await cancelAiAction(actionId);
-    }
-    setTurns((prev) =>
-      prev.map((t) => (t.id === turnId ? { ...t, actionHandled: "cancelled" } : t)),
-    );
+      return { actionHandled: "cancelled" };
+    });
   }
 
   if (!open) return null;
@@ -181,6 +200,12 @@ export function AiAssistantDrawer({
         <span className="text-[#5b6b7a]">RAG v2</span>
       </div>
 
+      {isMockMode && (
+        <div className="border-b border-[#e2e8f0] px-4 py-2">
+          <MockAiNotice />
+        </div>
+      )}
+
       {/* Quick prompts */}
       <div className="border-b border-[#e2e8f0] bg-[#f7f9fb] px-4 py-2.5">
         <div className="flex flex-wrap gap-1.5">
@@ -211,7 +236,7 @@ export function AiAssistantDrawer({
             className={`space-y-2 ${turn.sender === "user" ? "text-right" : "text-left"}`}
           >
             <div
-              className={`inline-block max-w-[92%] rounded-2xl px-3.5 py-2.5 ${
+              className={`inline-block max-w-[92%] rounded-2xl text-left whitespace-pre-line px-3.5 py-2.5 ${
                 turn.sender === "user"
                   ? "bg-[#0d2b45] text-white"
                   : "border border-[#e2e8f0] bg-[#f7f9fb] text-[#0d2b45]"
@@ -223,7 +248,7 @@ export function AiAssistantDrawer({
             {/* CV Citations */}
             {turn.response?.citations?.map((cit) => (
               <div
-                key={`${cit.document_id}-${cit.section}`}
+                key={`${cit.document_id}-${cit.section}-${cit.excerpt}`}
                 className="rounded-xl border border-[#e2e8f0] bg-white p-3 text-left"
               >
                 <div className="flex flex-wrap items-center justify-between gap-1">
@@ -298,7 +323,7 @@ export function AiAssistantDrawer({
                   <p className="flex items-center gap-1 font-semibold text-emerald-800">
                     <Check className="h-3.5 w-3.5" />
                     {turn.actionHandled === "confirmed"
-                      ? "Action exécutée et vues actualisées."
+                      ? (turn.actionResult ?? "Action exécutée et vues actualisées.")
                       : "Proposition annulée — aucune modification effectuée."}
                   </p>
                 ) : (
@@ -306,6 +331,7 @@ export function AiAssistantDrawer({
                     <Button
                       type="button"
                       size="sm"
+                      disabled={turn.actionPending}
                       onClick={() =>
                         handleConfirmAction(turn.id, turn.response!.proposed_action!.action_id)
                       }
@@ -318,6 +344,7 @@ export function AiAssistantDrawer({
                       type="button"
                       size="sm"
                       variant="ghost"
+                      disabled={turn.actionPending}
                       onClick={() =>
                         handleCancelAction(turn.id, turn.response!.proposed_action!.action_id)
                       }

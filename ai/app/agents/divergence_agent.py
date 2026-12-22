@@ -14,9 +14,10 @@ Spécifications du PRD (section 3.4, F20) :
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Dict, List
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from ..llm import chat_json, LLMError
 from ..prompt_registry import load_prompt
@@ -50,6 +51,14 @@ class DivergenceSummary(BaseModel):
     verification_points: List[VerificationPoint] = Field(default_factory=list)
     summary_text: str = ""  # Texte complet incluant le rappel final
 
+    @field_validator("consensus_points", "divergence_points", "verification_points", mode="before")
+    @classmethod
+    def accept_plain_text(cls, points: Any) -> Any:
+        """Le modèle écrit parfois une simple liste de phrases, ou null."""
+        if isinstance(points, list):
+            return [{"text": p} if isinstance(p, str) else p for p in points]
+        return [] if points is None else points
+
 
 # --- Appel LLM unique ---
 
@@ -66,6 +75,9 @@ def _format_ranking_input(ranking_data: Dict[str, Any], evaluator_comments: str,
     # has_divergence
     if "has_divergence" in ranking_data:
         parts.append(f"DÉSACCORD OFFICIEL : {ranking_data['has_divergence']}")
+
+    if ranking_data.get("divergence_reasons"):
+        parts.append(f"ÉCARTS CALCULÉS PAR LE BACKEND : {ranking_data['divergence_reasons']}")
 
     # Commentaires libres
     if evaluator_comments:
@@ -120,3 +132,24 @@ def divergence_summary(ranking_data: Dict[str, Any], evaluator_comments: str,
             else required_ending
         )
     return summary
+
+
+async def summarize_application(api, user, application_id: str) -> DivergenceSummary | None:
+    """Synthèse à partir du classement et des avis du Backend ; None sans évaluation soumise."""
+    application = await api.get(user, f"/applications/{application_id}")
+    ranking = await api.get(user, f"/offers/{application['offer_id']}/ranking")
+    row = next((c for c in ranking["candidates"] if c["application_id"] == application_id), None)
+    if row is None:
+        return None
+    data = {
+        "scores": {e["evaluator_name"]: e["score"] for e in row["evaluations"]},
+        "has_divergence": row["has_divergence"],
+        "divergence_reasons": row["divergence_reasons"],
+    }
+    comments = "\n".join(
+        f"{e['evaluator_name']} ({e['recommendation']}) : {e['overall_comment']}" for e in row["evaluations"]
+    )
+    opinion = application.get("manager_opinion") or ""
+    if application.get("manager_stance"):
+        opinion = f"{application['manager_stance']} : {opinion}"
+    return await asyncio.to_thread(divergence_summary, data, comments, opinion)

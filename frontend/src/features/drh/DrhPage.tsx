@@ -10,13 +10,16 @@ import {
   Lock,
   ShieldAlert,
 } from "lucide-react";
+import { summarizeDivergence } from "@/api/ai";
 import { listAuditLogs, purgeExpiredApplications } from "@/api/audit";
 import { getRanking, voteFinalDecision } from "@/api/decisions";
+import { listOffers } from "@/api/offers";
 import { listRequests, reviewRequest, type ReviewDecision } from "@/api/requests";
 import type { AuditLog, RecruitmentRequest } from "@/api/types";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { DataTable, type Column } from "@/components/DataTable";
+import { MockAiNotice } from "@/components/MockAiNotice";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -51,6 +54,40 @@ const INITIAL_STRATEGIES: MockStrategyItem[] = [
   },
 ];
 
+function DivergenceAnalysis({ applicationId }: { applicationId: string }) {
+  const query = useQuery({
+    queryKey: ["divergence-summary", applicationId],
+    queryFn: () => summarizeDivergence(applicationId),
+    staleTime: Infinity,
+    retry: false,
+  });
+  if (query.isPending) return <p>Analyse des avis en cours…</p>;
+  if (query.isError) return <p role="alert">Analyse indisponible : {query.error.message}</p>;
+  const sections = [
+    { title: "Accords", points: query.data.consensus_points },
+    { title: "Désaccords", points: query.data.divergence_points },
+    { title: "À vérifier avant de décider", points: query.data.verification_points },
+  ];
+  return (
+    <>
+      <MockAiNotice />
+      {sections
+        .filter((s) => s.points.length > 0)
+        .map((s) => (
+          <div key={s.title}>
+            <strong>{s.title} :</strong>
+            <ul className="list-disc pl-5">
+              {s.points.map((p) => (
+                <li key={p.text}>{p.text}</li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      {query.data.summary_text && <p className="whitespace-pre-line">{query.data.summary_text}</p>}
+    </>
+  );
+}
+
 export function DrhPage() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<"dashboard" | "requests" | "strategies" | "decisions" | "audit">(
@@ -72,15 +109,24 @@ export function DrhPage() {
     vote: "APPROVE" | "REJECT" | "REQUEST_COMPLEMENT";
   } | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
+  const [selectedOfferId, setSelectedOfferId] = useState<string>();
 
   const requestsQuery = useQuery({
     queryKey: ["drh-requests"],
     queryFn: () => listRequests(),
   });
 
+  const offersQuery = useQuery({
+    queryKey: ["drh-offers"],
+    queryFn: () => listOffers("OPEN"),
+  });
+  const offers = offersQuery.data?.items ?? [];
+  const rankingOfferId = selectedOfferId ?? offers[0]?.id;
+
   const rankingQuery = useQuery({
-    queryKey: ["drh-ranking"],
-    queryFn: () => getRanking("off-1"),
+    queryKey: ["drh-ranking", rankingOfferId],
+    queryFn: () => getRanking(rankingOfferId!),
+    enabled: Boolean(rankingOfferId),
   });
 
   const auditQuery = useQuery({
@@ -248,6 +294,7 @@ export function DrhPage() {
   return (
     <AppShell
       title="Espace DRH"
+      offerId={tab === "decisions" ? rankingOfferId : undefined}
       breadcrumbSection="Espace DRH"
       activeNavKey={tab}
       onNavSelect={(key) => setTab(key as typeof tab)}
@@ -636,20 +683,32 @@ export function DrhPage() {
                   ARBITRAGE FINAL · COMPARATEUR
                 </p>
                 <h1 className="mt-0.5 text-2xl font-semibold tracking-tight text-[#0d2b45]">
-                  Centre de décision · Analyste Données Bancaires
+                  Centre de décision
                 </h1>
                 <p className="text-sm text-[#5b6b7a]">
                   Comparateur des finalistes (scores officiels pondérés) et validation conjointe
                   DRH / Manager.
                 </p>
               </div>
-              <div className="flex items-center gap-2 rounded-full border border-[#e2e8f0] bg-white px-3.5 py-1.5 text-xs">
-                <span className="text-[#5b6b7a]">Double validation :</span>
-                <span className="font-semibold text-[#1e5a6e]">DRH · En attente</span>
-                <span className="text-[#cbd5e1]">|</span>
-                <span className="font-semibold text-emerald-700">Manager ✓</span>
-              </div>
             </div>
+
+            <label className="flex flex-wrap items-center gap-2 text-sm text-[#0d2b45]">
+              Offre
+              <select
+                value={rankingOfferId ?? ""}
+                onChange={(e) => setSelectedOfferId(e.target.value)}
+                className="rounded-lg border border-[#e2e8f0] bg-white px-3 py-1.5 text-sm"
+              >
+                {offers.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.current_version?.title ?? "Offre sans titre"}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {rankingQuery.isSuccess && ranking.length === 0 && (
+              <p className="text-sm text-[#5b6b7a]">Aucune candidature évaluée sur cette offre.</p>
+            )}
 
             {ranking.map((cand) => (
               <Card key={cand.application_id} className="rounded-2xl border-[#e2e8f0] bg-white">
@@ -702,13 +761,7 @@ export function DrhPage() {
                           <p className="text-[11px] font-medium text-[#1e5a6e]">
                             Assistance IA — ne remplace pas la décision humaine
                           </p>
-                          <p>
-                            <strong>Consensus :</strong> Solide maîtrise SQL & raisonnement.
-                          </p>
-                          <p>
-                            <strong>Divergence :</strong> L&apos;évaluateur technique note 18/20 ;
-                            le Manager émet des réserves sur l&apos;expérience métier directe.
-                          </p>
+                          <DivergenceAnalysis applicationId={cand.application_id} />
                         </div>
                       )}
                     </div>

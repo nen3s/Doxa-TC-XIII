@@ -10,6 +10,7 @@ import {
   Sparkles,
   UserX,
 } from "lucide-react";
+import { draftOffer } from "@/api/ai";
 import {
   listOfferApplications,
   preselectApplication,
@@ -20,6 +21,7 @@ import {
 import type { SearchChannel } from "@/api/enums";
 import { closeOffer, createOfferVersion, listOffers, submitStrategy } from "@/api/offers";
 import type { JobOffer } from "@/api/types";
+import { MockAiNotice } from "@/components/MockAiNotice";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -46,7 +48,7 @@ const QUICK_REJECT_REASONS = [
 export function RecruiterPage() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<"portfolio" | "detail" | "screening" | "synthesis">("portfolio");
-  const [selectedOfferId, setSelectedOfferId] = useState<string>("off-1");
+  const [selectedOfferId, setSelectedOfferId] = useState<string>();
   const [selectedApp, setSelectedApp] = useState<MockApplicationItem | null>(null);
   const [docTab, setDocTab] = useState<"CV" | "COVER_LETTER" | "DIPLOMA">("CV");
   const [ragQuery, setRagQuery] = useState("Power BI banque");
@@ -72,10 +74,16 @@ export function RecruiterPage() {
     queryFn: () => listOffers(),
   });
 
+  const offers = offersQuery.data?.items ?? [];
+  const currentOffer = offers.find((o) => o.id === selectedOfferId) ?? offers[0];
+
   const appsQuery = useQuery({
-    queryKey: ["recruiter-apps", selectedOfferId, ragQuery],
-    queryFn: () => listOfferApplications(selectedOfferId),
+    queryKey: ["recruiter-apps", currentOffer?.id, ragQuery],
+    queryFn: () => listOfferApplications(currentOffer!.id),
+    enabled: Boolean(currentOffer),
   });
+
+  const draftMutation = useMutation({ mutationFn: draftOffer, onSuccess: setOfferDesc });
 
   const closeMutation = useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) => closeOffer(id, reason),
@@ -101,7 +109,7 @@ export function RecruiterPage() {
       askManager?: boolean;
     }) => preselectApplication(id, decision, reason, askManager),
     onSuccess: (_, vars) => {
-      queryClient.invalidateQueries({ queryKey: ["recruiter-apps", selectedOfferId] });
+      queryClient.invalidateQueries({ queryKey: ["recruiter-apps", currentOffer?.id] });
       setRejectReason("");
       setBanner(
         vars.decision === "PRESELECTED"
@@ -111,9 +119,7 @@ export function RecruiterPage() {
     },
   });
 
-  const offers = offersQuery.data?.items ?? [];
   const apps = appsQuery.data?.items ?? [];
-  const currentOffer = offers.find((o) => o.id === selectedOfferId) ?? offers[0];
   const activeApp = selectedApp ?? apps[0] ?? null;
 
   function toggleChannel(ch: SearchChannel) {
@@ -125,6 +131,7 @@ export function RecruiterPage() {
   return (
     <AppShell
       title="Espace Recruteur"
+      offerId={tab === "portfolio" ? undefined : currentOffer?.id}
       breadcrumbSection="Espace Recruteur"
       activeNavKey={tab}
       onNavSelect={(key) => setTab(key as typeof tab)}
@@ -263,17 +270,20 @@ export function RecruiterPage() {
               </div>
               <Button
                 type="button"
-                onClick={() =>
-                  setOfferDesc(
-                    "Rejoignez l'équipe Data & BI pour piloter nos tableaux de bord bancaires Power BI, fiabiliser les flux SQL et accompagner les métiers.",
-                  )
-                }
+                disabled={draftMutation.isPending}
+                onClick={() => draftMutation.mutate(currentOffer)}
                 className="rounded-xl bg-[#1e5a6e] text-white hover:bg-[#164656]"
               >
                 <Sparkles className="mr-1.5 h-4 w-4" />
-                Générer brouillon
+                {draftMutation.isPending ? "Rédaction en cours…" : "Générer brouillon"}
               </Button>
             </div>
+            {draftMutation.isSuccess && <MockAiNotice />}
+            {draftMutation.isError && (
+              <p role="alert" className="text-sm text-red-700">
+                Aide IA indisponible : {draftMutation.error.message}
+              </p>
+            )}
 
             <div className="grid gap-6 lg:grid-cols-12">
               <Card className="rounded-2xl border-[#e2e8f0] bg-white lg:col-span-7">

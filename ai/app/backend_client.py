@@ -36,6 +36,14 @@ class BackendUnavailable(httpx.HTTPStatusError):
         super().__init__(message, request=None, response=None)
 
 
+class BackendRejected(httpx.HTTPStatusError):
+    """Autre refus 4xx : ressource introuvable, requête invalide ou conflit."""
+
+    def __init__(self, status: int, detail: str = "") -> None:
+        self.status = status
+        super().__init__(f"Requête refusée ({status}) par le Backend : {detail}", request=None, response=None)
+
+
 # --- Client Backend ---
 
 
@@ -115,6 +123,12 @@ class BackendClient:
         response.raise_for_status()  # pour les autres codes 4xx
         return response
 
+    async def application(self, application_id: str) -> Dict[str, Any]:
+        """GET /api/v1/applications/{id} — nom du candidat et des fichiers, absents de rag/search."""
+        response = await self._client.get(f"/api/v1/applications/{application_id}")
+        response.raise_for_status()
+        return response.json()
+
     # ── Utilitaires de parsing ────────────────────────────────────────────
 
     @staticmethod
@@ -187,6 +201,7 @@ class BackendClient:
                     "section": section.strip() if isinstance(section, str) and section.strip() else "UNKNOWN",
                     "page": page,
                     "text": text,
+                    "distance": hit.get("distance"),
                 }
             )
         return parsed

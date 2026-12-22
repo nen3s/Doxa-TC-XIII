@@ -14,12 +14,12 @@ let mockEvaluationsStore: EvaluationOut[] = [
       {
         skill: "Power BI",
         question: "Comment avez-vous modélisé les indicateurs de risque crédit dans Power BI (DAX / modèle en étoile) ?",
-        what_to_observe: "Capacité à distinguer un vrai projet bancaire d'une simple formation.",
+        rationale: "Capacité à distinguer un vrai projet bancaire d'une simple formation.",
       },
       {
         skill: "SQL",
         question: "Comment optimisez-vous une requête SQL lente sur plusieurs millions de lignes ?",
-        what_to_observe: "Connaissance des index, plans d'exécution et agrégations.",
+        rationale: "Connaissance des index, plans d'exécution et agrégations.",
       },
     ],
     overall_comment: null,

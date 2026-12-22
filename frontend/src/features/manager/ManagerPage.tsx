@@ -19,9 +19,11 @@ import type {
   RequestReason,
   RequestStatus,
 } from "@/api/enums";
+import { draftNeed } from "@/api/ai";
 import { createRequest, listRequests, updateRequest } from "@/api/requests";
 import type { RecruitmentRequest } from "@/api/types";
 import { AppShell } from "@/components/AppShell";
+import { MockAiNotice } from "@/components/MockAiNotice";
 import { ScoreCard } from "@/components/ScoreCard";
 import { EmptyState, ErrorState, LoadingState } from "@/components/StateViews";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -233,13 +235,30 @@ export function ManagerPage() {
     setTab("form");
   }
 
+  const aiHelpMutation = useMutation({
+    mutationFn: draftNeed,
+    onSuccess: (draft) =>
+      setAiPreview({
+        missions: draft.missions.join("\n"),
+        mustHave: draft.must_have_skills.join(", "),
+        learnable: draft.learnable_skills.join(", "),
+      }),
+  });
+
   function handleAiHelp() {
-    const title = form.getValues("title") || "Profil polyvalent";
-    setAiPreview({
-      missions: `Structuration suggérée pour "${title}" : piloter les livrables prioritaires, collaborer avec les équipes métier et documenter les processus clés.`,
-      mustHave: "Autonomie, Esprit d'analyse, Maîtrise du domaine cœur",
-      learnable: "Outils internes Doxa, Reporting avancé",
-    });
+    const { title, missions, mustHaveText, learnableText } = form.getValues();
+    const need = [
+      title && `Poste : ${title}`,
+      missions && `Missions : ${missions}`,
+      mustHaveText && `Compétences indispensables : ${mustHaveText}`,
+      learnableText && `Compétences à acquérir : ${learnableText}`,
+    ].filter(Boolean);
+    if (need.length === 0) {
+      form.setError("title", { message: "Indiquez au moins l'intitulé du poste." });
+      return;
+    }
+    setAiPreview(null);
+    aiHelpMutation.mutate(need.join("\n"));
   }
 
   function applyAiPreview() {
@@ -497,7 +516,7 @@ export function ManagerPage() {
                   className="rounded-lg border-[#e2e8f0] text-[#1e5a6e]"
                 >
                   <Sparkles className="mr-1.5 h-4 w-4" />
-                  Aider à structurer ce besoin
+                  {aiHelpMutation.isPending ? "Analyse en cours…" : "Aider à structurer ce besoin"}
                 </Button>
               </div>
             </CardHeader>
@@ -516,12 +535,19 @@ export function ManagerPage() {
                 </div>
               )}
 
+              {aiHelpMutation.isError && (
+                <p role="alert" className="text-sm text-red-700">
+                  Aide IA indisponible : {aiHelpMutation.error.message}
+                </p>
+              )}
+
               {aiPreview && (
                 <div className="space-y-2 rounded-xl border border-[#1e5a6e]/25 bg-[#eef3f7] p-4 text-xs">
                   <p className="font-semibold text-[#0d2b45]">
                     Suggestion IA (prévisualisation — cliquez Appliquer pour remplir le formulaire)
                   </p>
-                  <p>
+                  <MockAiNotice />
+                  <p className="whitespace-pre-line">
                     <strong>Missions :</strong> {aiPreview.missions}
                   </p>
                   <p>

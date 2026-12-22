@@ -183,7 +183,7 @@ export interface ApplicationDetail extends Application {
 
 export interface SuggestedQuestion {
   question: string;
-  what_to_observe: string;
+  rationale: string;
   skill?: string;
 }
 
@@ -311,4 +311,18 @@ export interface AIResponse {
   message: string;
   citations?: AICitation[];
   proposed_action?: AIProposedAction | null;
+  divergence_summary?: DivergenceSummary | null;
+}
+
+export interface NeedDraft {
+  missions: string[];
+  must_have_skills: string[];
+  learnable_skills: string[];
+}
+
+export interface DivergenceSummary {
+  consensus_points: Array<{ text: string }>;
+  divergence_points: Array<{ text: string }>;
+  verification_points: Array<{ text: string }>;
+  summary_text: string;
 }

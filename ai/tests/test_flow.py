@@ -24,7 +24,7 @@ def auth(role, user_id="u1"):
 def fake_llm(monkeypatch):
     assert isinstance(backend, MockBackend), "lancer les tests avec MOCK_BACKEND=true"
     async def fake(messages):
-        return '{"intent":"RESCHEDULE","evaluator_id":"eval-1","date_range":"mardi"}'
+        return '{"intent":"RESCHEDULE","interview_id":"44444444-4444-4444-8444-444444444444","date_range":"mardi"}'
     monkeypatch.setattr(llm, "chat", fake)
     backend.commits.clear()
 
@@ -129,7 +129,7 @@ def test_grill_me_skill_is_scoped_to_session(monkeypatch):
         headers=headers,
     )
     assert challenged.status_code == 200
-    assert seen[-1] == ("grill_me", ["Mon idée de recrutement"])
+    assert seen[-1] == ("grill_me", ["Utilisateur : Mon idée de recrutement"])
 
     client.post(
         "/ai/chat",
@@ -141,7 +141,11 @@ def test_grill_me_skill_is_scoped_to_session(monkeypatch):
         json={"session_id": session_id, "message": "Une autre demande"},
         headers=headers,
     )
-    assert seen[-1] == (None, ["Mon idée de recrutement", "Une autre demande"])
+    assert seen[-1] == (None, [
+        "Utilisateur : Mon idée de recrutement",
+        "Assistant : Question de suivi",
+        "Utilisateur : Une autre demande",
+    ])
 
 def test_pending_action_persists_across_restart(monkeypatch):
     action_id = propose()["proposed_action"]["action_id"]

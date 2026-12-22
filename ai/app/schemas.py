@@ -58,21 +58,36 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
 
 class Intent(BaseModel):
-    intent: Literal["RESCHEDULE", "PLAN", "UNAVAILABLE", "QUESTIONS", "OTHER"]
+    intent: Literal[
+        "PLAN", "RESCHEDULE", "UNAVAILABLE", "QUESTIONS",
+        "SEARCH_CV", "DRAFT", "DIVERGENCE", "CLARIFY", "OTHER",
+    ]
+    # Noms cités par l'utilisateur ; le code les convertit en identifiants.
+    offer_name: str | None = None
+    candidate_names: list[str] | None = None
+    evaluator_name: str | None = None
+    with_evaluator_names: list[str] | None = None
+    # Identifiants, seulement si l'utilisateur les a écrits.
+    offer_id: str | None = None
+    interview_id: str | None = None
+    application_ids: list[str] | None = None
     evaluator_id: str | None = None
+    # Période visée, puis période d'origine des entretiens à déplacer.
     date_range: str | None = None
     date_from: str | None = None
     date_to: str | None = None
+    source_from: str | None = None
+    source_to: str | None = None
     duration_min: int | None = None
     candidate_constraint: str | None = None
-    interview_id: str | None = None
-    offer_id: str | None = None
-    application_ids: list[str] | None = None
     required_skills: list[str] | None = None
     interview_type: str | None = None
     location_or_link: str | None = None
     candidate_instructions: str | None = None
     reason: str | None = None
+    need_text: str | None = None
+    search_query: str | None = None
+    clarification: str | None = None
 
 
 class Question(BaseModel):

@@ -1,4 +1,5 @@
 """Agent 3 : propose (dry_run), puis exécute seulement après confirmation."""
+import asyncio
 import time
 import uuid
 import logging
@@ -33,54 +34,66 @@ class ActionInProgress(Exception):
 class Choice(BaseModel):
     slot_ids: list[str]
 
-def _has_period(intent) -> bool:
-    return bool(intent.date_range or (intent.date_from and intent.date_to))
+
+async def _choose(constraint: str, slots: list[dict]) -> set[str]:
+    """Le LLM choisit parmi des créneaux réels ; tout identifiant inconnu est ignoré."""
+    choice = await llm.structured(
+        load_prompt("scheduling_slot_filter"),
+        f"Contrainte : {constraint}\nCréneaux : {slots}", Choice)
+    return set(choice.slot_ids) & {s["id"] for s in slots}
+
+
+def _missing_period(intent) -> str | None:
+    if intent.date_range or (intent.date_from and intent.date_to) or intent.candidate_constraint:
+        return None
+    if intent.intent == "UNAVAILABLE":
+        return "Sur quelle période êtes-vous indisponible ?"
+    # Après un désistement, on cherche les prochains créneaux libres ; sinon la période visée est nécessaire.
+    if intent.intent == "RESCHEDULE" and not intent.evaluator_id:
+        return "Vers quelle période faut-il reprogrammer ?"
+    return None
+
+
+SUMMARIES = {
+    "PLAN": "{n} entretien(s) à planifier",
+    "RESCHEDULE": "{n} entretien(s) à reprogrammer",
+    "UNAVAILABLE": "Indisponibilité à enregistrer",
+}
+
 
 async def propose(user, intent) -> tuple[str, ProposedAction | None]:
-    if intent.intent in ("RESCHEDULE", "UNAVAILABLE") and not _has_period(intent):
-        return "Sur quelle période porte la demande ?", None
-    if intent.intent == "PLAN" and not (intent.offer_id or intent.application_ids):
-        return "Pour quelle offre faut-il planifier les entretiens ?", None
+    question = _missing_period(intent)
+    if question:
+        return question, None
     params = intent.model_dump(exclude_none=True)
-    if intent.intent == "UNAVAILABLE" and not params.get("evaluator_id"):
-        params["evaluator_id"] = user.id
-    proposal = await backend.propose(user, params)
+    proposal = await backend.propose(user, params, _choose)
     if proposal.get("clarification"):
         return proposal["clarification"], None
-    slots = proposal.get("slots", [])
-    if slots and intent.candidate_constraint:
-        choice = await llm.structured(
-            load_prompt("scheduling_slot_filter"),
-            f"Contrainte : {intent.candidate_constraint}\nCréneaux : {slots}", Choice)
-        slots = [s for s in slots if s["id"] in choice.slot_ids]
-    if not slots:
+    rows = proposal.get("slots", [])
+    if not rows:
         return "Aucun créneau compatible n'a été trouvé.", None
-    payload = {"request": params, "slots": slots}
-    commit = proposal.get("commit")
-    if commit:
-        selected_ids = {s["id"] for s in slots}
-        kept = [p for p in commit.get("proposals", []) if p.get("application_id") in selected_ids]
-        if kept:
-            payload["commit"] = {**commit, "proposals": kept}
-    if proposal.get("unavailability"):
-        payload["unavailability"] = proposal["unavailability"]
     action = ProposedAction(
         action_id=f"act-{uuid.uuid4().hex[:8]}",
         type={"PLAN": "PLAN_INTERVIEWS", "RESCHEDULE": "RESCHEDULE_INTERVIEWS",
               "UNAVAILABLE": "REPORT_UNAVAILABILITY"}[intent.intent],
-        summary=f"{len(slots)} créneau(x) proposé(s)",
-        diff_rows=[{k: s.get(k) for k in ("label", "before", "after")} for s in slots],
-        payload=payload)
+        summary=SUMMARIES[intent.intent].format(n=len(rows)),
+        diff_rows=[{k: r.get(k) for k in ("label", "before", "after")} for r in rows],
+        payload={k: proposal[k] for k in ("commit", "reschedules", "unavailability") if proposal.get(k)})
     now = time.time()
     PENDING[action.action_id] = {
         "owner": user.id,
         "status": "pending",
         "created_at": now,
-        "expires_at": now + _store.ttl_seconds,
+        # Le jeton du Backend expire avant la proposition : c'est lui qui fixe la limite.
+        "expires_at": min(now + _store.ttl_seconds, proposal.get("expires_at") or float("inf")),
         "action": action,
     }
     _store.save(PENDING)
-    return "Voici la proposition. Rien n'est modifié tant que vous n'avez pas confirmé.", action
+    message = "Voici la proposition. Rien n'est modifié tant que vous n'avez pas confirmé."
+    notes = proposal.get("notes") or []
+    if notes:
+        message += "\nÀ noter :\n" + "\n".join(f"- {note}" for note in notes)
+    return message, action
 
 def take(user, action_id: str) -> ProposedAction:
     """Retire l'action (anti double-clic) si elle appartient à l'utilisateur."""
@@ -114,13 +127,25 @@ async def confirm(user, action_id: str) -> str:
     PENDING.pop(action_id, None)
     _store.save(PENDING)
     action = entry["action"]
-    msg = "Action exécutée."
-    if action.type != "REPORT_UNAVAILABILITY":
-        for interview_id in result.get("interview_ids", []):
-            try:
-                await questions.generate(user, interview_id)
-                msg += f" Questions préparées ({interview_id})."
-            except (httpx.HTTPError, LLMError, OSError, ValueError, KeyError):
-                logger.exception("Impossible de générer les questions pour %s", interview_id)
-                msg += f" Questions à régénérer ({interview_id})."
+    if action.type == "REPORT_UNAVAILABILITY":
+        cancelled = len(result.get("cancelled_interview_ids", []))
+        return f"Indisponibilité enregistrée. {cancelled} entretien(s) annulé(s)."
+    interview_ids = result.get("interview_ids", [])
+    outcomes = await asyncio.gather(*(_prepare_questions(user, i) for i in interview_ids))
+    msg = f"{len(interview_ids)} entretien(s) enregistré(s). Les candidats sont prévenus par email."
+    if any(outcomes):
+        msg += f" Questions préparées pour {sum(outcomes)} entretien(s)."
+    if not all(outcomes):
+        msg += f" Questions à régénérer pour {len(outcomes) - sum(outcomes)} entretien(s)."
+    if result.get("failed"):
+        msg += f" Non enregistré : {', '.join(result['failed'])}. Vérifiez le planning puis refaites la demande."
     return msg
+
+
+async def _prepare_questions(user, interview_id: str) -> bool:
+    try:
+        await questions.generate(user, interview_id)
+        return True
+    except (httpx.HTTPError, LLMError, OSError, ValueError, KeyError):
+        logger.exception("Impossible de générer les questions pour %s", interview_id)
+        return False

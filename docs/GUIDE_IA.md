@@ -3,7 +3,6 @@
 Le service IA est un microservice FastAPI distinct du Backend. Il comprend le langage naturel, orchestre des agents et prépare des actions, mais **ne possède aucune base de données et n'écrit jamais directement**. Toute lecture ou écriture passe par l'API Backend avec le JWT de l'utilisateur.
 
 - Code actif : `ai/app`
-- Implémentation/tests historiques : `ai/doxa-ai-b` (conservés pour la CI, non utilisés par le service Docker)
 - Spécification : [docs/PRD_AGENTIC_AI.md](PRD_AGENTIC_AI.md)
 - Démarrage et configuration : [ai/README.md](../ai/README.md)
 
@@ -35,13 +34,15 @@ Trois garanties structurent le service :
 | `JWT_SECRET` | Vérification du JWT, **identique au Backend** | vide |
 | `JWT_ALGORITHM` | Algorithme JWT | `HS256` |
 | `CORS_ORIGINS` | Origines autorisées | `["http://localhost:5173"]` |
-| `AI_TIMEOUT_SECONDS` | Timeout des appels Backend/LLM | 20 |
+| `AI_TIMEOUT_SECONDS` | Timeout des appels Backend | 20 |
+| `LLM_TIMEOUT_SECONDS` | Timeout de chaque appel LLM (une relance au plus) | 60 |
 | `MOCK_BACKEND` | Mode de test sans Backend HTTP | `false` |
 | `LLM_API_KEY` | Clé de la gateway | vide |
 | `LLM_BASE_URL` | Endpoint compatible OpenAI | gateway ETIC |
 | `LLM_MODEL` | Modèle de chat | vide |
 | `EMBEDDING_MODEL` | Modèle d'embedding ou `local-hash` | vide |
 | `EMBEDDING_DIM` | Dimension des vecteurs | 1536 |
+| `RAG_MAX_DISTANCE` | Distance au-delà de laquelle un passage est hors sujet | 0.9 |
 | `EMBEDDING_CACHE_PATH` | Cache SQLite des embeddings | `ai/.cache/embeddings.sqlite3` |
 | `HITL_STATE_PATH` | Fichier des actions en attente | `ai/.cache/hitl_actions.json` |
 | `HITL_ACTION_TTL_SECONDS` | Durée de vie d'une proposition | 3600 |
@@ -67,20 +68,20 @@ POST /ai/chat
    │  JWT -> User(id, role, token)
    ▼
 LangGraph (graph.py)
-   ├─ mode « grill me » ? ───────────────► grill_me.respond(history)
-   └─ sinon understand (LLM → Intent)
-          ├─ OTHER ─────────────────────► message de repli
-          ├─ rôle interdit ─────────────► message « rôle non autorisé »
-          ├─ QUESTIONS ─────────────────► questions.generate(interview_id)
-          └─ PLAN / RESCHEDULE / UNAVAILABLE
-                                           └─ scheduling.propose(user, intent)
-                                                 │  Backend au nom de l'utilisateur
-                                                 │  (validations, créneaux)
-                                                 ▼
-                                        ProposedAction stockée (pending)
-                                                 │
-                 POST /ai/actions/{id}/confirm ──┴─► scheduling.confirm → Backend commit
-                 POST /ai/actions/{id}/cancel  ────► retrait sans écriture
+   ├─ mode « grill me » ? ──► grill_me.respond(history)
+   └─ understand (LLM → Intent, avec des noms et non des identifiants)
+          ├─ OTHER / CLARIFY ──► actions du rôle, ou une question précise
+          ├─ rôle interdit ────► refus, avec le rôle compétent
+          └─ resolve (resolver.py : noms → identifiants, par lectures Backend)
+                 ├─ information manquante ou ambiguë ──► question
+                 ├─ PLAN / RESCHEDULE / UNAVAILABLE ──► planning.py
+                 │        └─ ProposedAction stockée (pending)
+                 │              ├─ POST /ai/actions/{id}/confirm ──► écriture Backend
+                 │              └─ POST /ai/actions/{id}/cancel  ──► aucune écriture
+                 ├─ QUESTIONS ──► questions.py
+                 ├─ SEARCH_CV ──► rag_agent.py
+                 ├─ DRAFT ──────► need_agent.py
+                 └─ DIVERGENCE ─► divergence_agent.py
 ```
 
 Autour de ce graphe :
@@ -97,12 +98,12 @@ Autour de ce graphe :
 | Méthode et route | Rôles | Rôle fonctionnel |
 |---|---|---|
 | `GET /ai/health` | Public | État du service, présence clé/modèle, modes Backend et RAG |
-| `POST /ai/chat` | Utilisateur interne authentifié | Point d'entrée conversationnel : planification, reprogrammation, indisponibilité, questions, Grill me |
+| `POST /ai/chat` | Utilisateur interne authentifié | Point d'entrée conversationnel : toutes les intentions du § 5, et Grill me |
 | `POST /ai/actions/{id}/confirm` | Propriétaire de l'action | Exécute l'action proposée via le Backend |
 | `POST /ai/actions/{id}/cancel` | Propriétaire de l'action | Annule la proposition, sans écriture |
 | `POST /ai/draft-request` | MANAGER | Structure un besoin en JSON (missions, compétences, critères) |
 | `POST /ai/draft-offer` | RECRUITER | Rédige un brouillon de fiche d'offre structuré |
-| `POST /ai/rag/search` | DRH, RECRUITER, OPERATIONAL_EVALUATOR | Recherche citée dans les CV autorisés |
+| `POST /ai/rag/search` | DRH, RECRUITER, INTERNAL_EVALUATOR, OPERATIONAL_EVALUATOR | Recherche citée dans les CV autorisés |
 | `POST /ai/divergence-summary/{application_id}` | DRH, RECRUITER | Synthèse consensus / divergences / points à vérifier |
 
 Le endpoint `/ai/health` renvoie `ready: true` si une clé LLM et un modèle de chat sont configurés. `scheduling_backend_mode` distingue le mode HTTP réel du mode mock de test ; `rag_backend_mode` vaut `http`.
@@ -124,6 +125,9 @@ Les réponses conversationnelles suivent `AIResponse` : `session_id`, `message`,
 | `RESCHEDULE` | `INTERNAL_EVALUATOR` |
 | `UNAVAILABLE` | `OPERATIONAL_EVALUATOR` |
 | `QUESTIONS` | `INTERNAL_EVALUATOR`, `OPERATIONAL_EVALUATOR` |
+| `SEARCH_CV` | `RECRUITER`, `INTERNAL_EVALUATOR`, `OPERATIONAL_EVALUATOR`, `DRH` |
+| `DRAFT` | `MANAGER`, `RECRUITER` |
+| `DIVERGENCE` | `DRH`, `RECRUITER` |
 
 La matrice IA est une première barrière ergonomique ; le Backend reste l'autorité finale et peut refuser un appel (`403`). Les routes IA-A ajoutent leurs propres contrôles de rôle (`require_roles`). Le rôle `CANDIDATE` n'a jamais accès au service IA.
 
@@ -133,7 +137,7 @@ La matrice IA est une première barrière ergonomique ; le Backend reste l'autor
 
 `POST /ai/chat` reçoit `{session_id?, offer_id?, message}` (message de 1 à 4000 caractères). Un identifiant de session est généré si absent. Les sessions sont indexées par `(user.id, session_id)` : deux utilisateurs ne partagent jamais l'historique.
 
-L'historique est volontairement court : les quatre derniers messages sont conservés. Lorsqu'une action est proposée, l'historique est vidé pour éviter de rejouer un contexte obsolète. Il est stocké en mémoire du processus et disparaît au redémarrage.
+L'historique est volontairement court : les quatre derniers échanges (utilisateur et assistant) sont conservés. Un message en erreur n'y entre pas. Lorsqu'une action est proposée, l'historique est vidé pour éviter de rejouer un contexte obsolète. Il est stocké en mémoire du processus et disparaît au redémarrage.
 
 ### Mode Grill me
 
@@ -146,9 +150,9 @@ En mode actif, le message n'est pas routé vers l'orchestrateur : `grill_me.resp
 
 ### Orchestration LangGraph
 
-- `understand` appelle le LLM en sortie structurée (`Intent`) avec les quatre derniers messages et la date/heure UTC. Le prompt actif est `orchestrator` (version `v2` dans `active.json`).
-- `route` envoie `OTHER` vers un message de repli, les intentions non autorisées vers un refus, `QUESTIONS` vers l'agent de questions, le reste vers l'agent de planification.
-- Une intention `RESCHEDULE` ou `UNAVAILABLE` sans période déclenche une question de clarification avant tout appel Backend. Pour `PLAN` sans offre ni candidature, l'IA demande également une précision.
+- `understand` appelle le LLM en sortie structurée (`Intent`) avec l'historique et l'heure d'Alger. Le prompt actif est `orchestrator` v3.
+- `check_rights` refuse avant tout appel Backend.
+- `resolve` convertit offre, candidat et évaluateur cités en identifiants. À défaut d'offre citée, il prend l'offre affichée à l'écran (`offer_id`). Un nom inconnu ou ambigu donne une question.
 
 ## 7. Planification et HITL
 
@@ -156,11 +160,22 @@ En mode actif, le message n'est pas routé vers l'orchestrateur : `grill_me.resp
 
 `scheduling.propose` :
 
-1. valide les préconditions (période pour reprogrammer/signaler, offre ou candidatures pour planifier) ;
-2. appelle le Backend avec les paramètres de l'intention (`HttpBackend.propose`) ;
-3. le Backend résout les candidatures et les compétences, choisit les évaluateurs, calcule les créneaux (Calendly ou Doxa) et renvoie un `confirmation_token` ;
-4. si l'utilisateur a exprimé une contrainte de candidat (ex. « mardi après-midi »), un appel LLM structuré filtre les créneaux en choisissant des identifiants dans la liste fournie ;
-5. si des créneaux restent, l'IA construit une `ProposedAction` (`PLAN_INTERVIEWS`, `RESCHEDULE_INTERVIEWS`, `REPORT_UNAVAILABILITY`) avec un résumé et des lignes avant/après, et la stocke avec le propriétaire, l'horodatage et l'expiration.
+1. demande la période si elle manque (reprogrammation sans évaluateur désisté, indisponibilité) ;
+2. `planning.py` lit candidatures, entretiens, évaluateurs (`GET /users`) et créneaux (`GET /availability/slots`) ;
+3. il retient les évaluateurs dont les compétences déclarées couvrent la demande, chacun avec ses propres compétences ; sinon il le dit et demande qui choisir ;
+4. une contrainte (« jeudi matin ») est appliquée par le LLM, qui choisit parmi les créneaux réels ; tout identifiant inconnu est ignoré ;
+5. faute de trois créneaux, il essaie un remplaçant compétent (entretien annulé), puis une période élargie de 7 jours, et l'indique ;
+6. la `ProposedAction` est stockée jusqu'à l'expiration du jeton Backend (15 min).
+
+Routes d'écriture après confirmation :
+
+| Cas | Route |
+|---|---|
+| Nouvel entretien | `POST /ai-tools/scheduling/commit` |
+| Entretien encore actif à déplacer | `PATCH /interviews/{id}/reschedule` (garde les évaluateurs, annule l'ancien) |
+| Entretien annulé par un désistement | `POST /ai-tools/scheduling/commit`, avec le remplaçant |
+
+Changer l'évaluateur d'un entretien encore actif n'est pas possible : il doit d'abord déclarer son indisponibilité.
 
 Le message retourné indique explicitement qu'aucune modification n'a eu lieu. L'interface affiche la carte de confirmation.
 
@@ -208,16 +223,16 @@ Pour `UNAVAILABLE`, l'IA ne planifie pas d'entretien : elle prépare une plage d
 
 1. demande au Backend le contexte de l'entretien : compétences assignées, grille et texte du CV extrait ;
 2. si le CV est vide, lève une erreur explicite (PDF scanné) ;
-3. anonymise les emails et numéros de téléphone dans le texte avant de l'envoyer au LLM ;
+3. masque email, téléphone et nom du candidat, en gardant les dates du parcours ;
 4. limite le CV à 8000 caractères ;
-5. demande au LLM une liste structurée de 5 à 7 questions (`competence`, `question`, `a_observer`) ;
+5. demande au LLM une liste structurée de 5 à 7 questions (`competence`, `question`, `a_observer`), et rejette celles hors des compétences assignées ;
 6. tente de persister les questions sur l'évaluation via le Backend ; un refus `403` est ignoré, car seul l'évaluateur assigné peut écrire.
 
-Un entretien sans identifiant donne lieu à une question de clarification dans le chat.
+Le candidat peut être cité par son nom. S'il manque, l'assistant liste les entretiens à venir.
 
 ## 9. RAG sur les CV
 
-Le RAG est exposé par `POST /ai/rag/search` (et non par `/ai/chat`). Il s'appuie sur le Backend pour la recherche vectorielle et la portée des données.
+Le RAG est accessible depuis `/ai/chat` et par `POST /ai/rag/search`. Il s'appuie sur le Backend pour la recherche vectorielle et la portée des données.
 
 ### Indexation hors ligne
 
@@ -238,7 +253,8 @@ Il n'y a pas d'indexation automatique déclenchée à l'upload d'un document : l
 2. calcule l'embedding de la requête ;
 3. appelle `POST /ai-tools/rag/search` avec le JWT utilisateur, `top_k=8` et l'offre éventuelle ;
 4. le Backend limite la recherche aux offres `OPEN`, aux documents non purgés, et selon le rôle (ses offres, son département, ses candidatures affectées, ou accès large) ;
-5. construit les citations triées par force de preuve et rédige un message qui distingue les preuves fortes des avertissements.
+5. écarte les passages au-delà de `RAG_MAX_DISTANCE` et lit noms de candidat et de fichier dans la candidature ;
+6. construit les citations triées par force de preuve et rédige un message qui distingue les preuves fortes des avertissements.
 
 ### Niveaux de preuve
 
@@ -296,22 +312,22 @@ Les erreurs Backend sont traduites : `401/403` → erreur d'accès (souvent `403
 ## 12. Tests et limites
 
 ```powershell
-.\ai\run-tests.ps1   # suites unitaires racine, ai/tests et ai/doxa-ai-b/tests (mock)
+.\ai\run-tests.ps1   # suites unitaires racine et ai/tests (mock)
 $env:DOXA_E2E_PASSWORD = "<mot_de_passe_des_comptes_de_demo>"
 .\ai\run-tests.ps1 -RealBackend   # ajoute tests_e2e contre les services Docker réels
 ```
 
-Les suites unitaires couvrent le graphe et le HITL, la persistance des actions, le garde-fous des rôles, les clients Backend HTTP/mock, les embeddings et leur cache, le chunking, les preuves, les questions, le RAG, les brouillons, les divergences et le mode Grill me. La CI exécute les trois périmètres avec `MOCK_BACKEND=true`.
+Les suites unitaires couvrent le graphe et le HITL, la persistance des actions, le garde-fous des rôles, les clients Backend HTTP/mock, les embeddings et leur cache, le chunking, les preuves, les questions, le RAG, les brouillons, les divergences et le mode Grill me. `ai/tests/test_agents.py` rejoue les dix scénarios de l'audit. La CI exécute les deux périmètres avec `MOCK_BACKEND=true`.
 
 La suite `tests_e2e/test_real_backend.py` vérifie en conditions réelles la santé du service et des modes HTTP, la planification et l'annulation sans écriture, les questions d'entretien et le RAG. Elle exige la stack Docker démarrée, un LLM configuré et des données de démonstration (offre `OPEN`, candidature `PRESELECTED`, entretien affecté) ; elle est ignorée par défaut et n'est pas lancée en CI.
 
 Limites à connaître :
 
-- **`/ai/chat` ne route pas encore vers le RAG.** Les questions documentaires passent par `/ai/rag/search` ; le drawer du Frontend n'appelle aujourd'hui que `/ai/chat`. Les prompts rapides de type « Quels candidats... » ne déclenchent donc pas de recherche citée tant que le routage n'est pas ajouté.
-- **Certaines routes IA-A ne sont pas encore consommées par le Frontend** : brouillons, synthèse de divergences et RAG.
-- **Historique en mémoire** : non partagé entre instances, limité à quatre messages.
+- **Questions par évaluateur** : préparées par l'évaluateur interne, elles sont enregistrées à l'identique pour tous les évaluateurs de l'entretien (limite de la route Backend). Chacun peut régénérer les siennes.
+- **Seuil de recherche** : calibré sur le jeu de démonstration avec `local-hash`. À recalibrer sur de vrais CV ou avec un autre modèle.
+- **Historique en mémoire** : non partagé entre instances, limité à quatre échanges.
 - **HITL sur fichier JSON** : adapté à une instance unique ou à un volume partagé, sans coordination multi-processus robuste.
 - **Embedding lexical** : `local-hash` rapproche des mots et des n-grams, pas des concepts ; la qualité de recherche sémantique serait meilleure avec un modèle d'embedding dédié.
-- **Indexation manuelle** : les scripts de `seed/` ne sont pas exécutés automatiquement par le service.
+- **Indexation manuelle** : après le seed Backend, lancer `seed/reindex_backend.py`, sinon la recherche ne trouve rien.
 - **Sessions sans persistance** : un redémarrage vide l'historique et le mode Grill me.
 - **Coût et disponibilité LLM** : toute fonction conversationnelle dépend de la gateway ; le RAG et les embeddings locaux peuvent fonctionner sans LLM de chat, mais la reformulation retombe alors sur la question brute.
