@@ -260,7 +260,7 @@ async def scheduling_commit(
         )
         cand = await db.scalar(select(Candidate).where(Candidate.id == app.candidate_id))
         if cand:
-            magic_url = f"{get_settings().frontend_url}/candidate/magic/{create_magic_token(cand.id, app.id)}"
+            magic_url = f"{get_settings().frontend_url}/c/{create_magic_token(cand.id, app.id)}"
             send_candidate_email(
                 cand.email,
                 "Doxa — Choose Your Interview Slot",
@@ -296,13 +296,27 @@ async def save_suggested_questions(
     iv = await db.scalar(select(Interview).where(Interview.id == id))
     if not iv:
         raise AppError(ErrorCode.NOT_FOUND)
-    ev = await db.scalar(
-        select(Evaluation).where(Evaluation.interview_id == iv.id, Evaluation.evaluator_id == user.id)
+    evals = list(
+        (await db.scalars(select(Evaluation).where(Evaluation.interview_id == iv.id))).all()
     )
-    if not ev:
+    targets = [ev for ev in evals if ev.evaluator_id == user.id]
+    if not targets and user.role == Role.INTERNAL_EVALUATOR and iv.scheduled_by == user.id:
+        op_ids = set(
+            (
+                await db.scalars(
+                    select(User.id).where(
+                        User.id.in_([ev.evaluator_id for ev in evals]),
+                        User.role == Role.OPERATIONAL_EVALUATOR,
+                    )
+                )
+            ).all()
+        )
+        targets = [ev for ev in evals if ev.evaluator_id in op_ids]
+    if not targets:
         raise AppError(ErrorCode.FORBIDDEN, "Suggested questions can only be stored on your own evaluation assignment")
 
-    ev.ai_suggested_questions = [q.model_dump() for q in payload.questions]
+    for ev in targets:
+        ev.ai_suggested_questions = [q.model_dump() for q in payload.questions]
     await db.commit()
     await db.refresh(iv)
 

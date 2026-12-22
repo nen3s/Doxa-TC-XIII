@@ -1,26 +1,33 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { listNotifications, markNotificationRead } from "@/api/notifications";
+import { tokenStore } from "@/api/client";
+import { mockNotifications } from "@/api/mocks";
+import type { Id } from "@/api/types";
 
 export function useNotifications(enabled = true) {
   const queryClient = useQueryClient();
+  const isMockSession = (tokenStore.get() ?? "").startsWith("mock:");
 
   const query = useQuery({
     queryKey: ["notifications"],
-    queryFn: () => listNotifications(false),
+    queryFn: () => (isMockSession ? Promise.resolve(mockNotifications) : listNotifications()),
     enabled,
-    refetchInterval: 15_000,
-    staleTime: 10_000,
+    refetchInterval: isMockSession ? false : 15_000,
   });
 
   const markRead = useMutation({
-    mutationFn: markNotificationRead,
+    mutationFn: (id: Id) => (isMockSession ? Promise.resolve() : markNotificationRead(id)),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
     },
   });
 
-  const items = query.data ?? [];
-  const unreadCount = items.filter((n) => !n.is_read).length;
+  const unreadCount = (query.data ?? []).filter((n) => !n.is_read).length;
 
-  return { ...query, items, unreadCount, markRead: markRead.mutate };
+  return {
+    notifications: query.data ?? [],
+    unreadCount,
+    isLoading: query.isLoading,
+    markRead: markRead.mutate,
+  };
 }

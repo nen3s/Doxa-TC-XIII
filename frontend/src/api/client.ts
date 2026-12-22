@@ -11,40 +11,41 @@ export class ApiError extends Error {
   code?: string;
   constructor(status: number, message: string, code?: string) {
     super(message);
+    this.name = "ApiError";
     this.status = status;
     this.code = code;
   }
 }
 
-type Query = Record<string, string | number | boolean | undefined>;
+type Query = Record<string, string | number | boolean | undefined | null>;
 
 export function withQuery(path: string, query: Query = {}) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
-    if (value !== undefined && value !== "") params.set(key, String(value));
+    if (value !== undefined && value !== null && value !== "") {
+      params.set(key, String(value));
+    }
   }
   const text = params.toString();
   return text ? `${path}?${text}` : path;
 }
 
-async function toApiError(res: Response) {
+async function toApiError(res: Response): Promise<ApiError> {
   const body = await res.json().catch(() => null);
   const message =
     typeof body?.detail === "string"
       ? body.detail
       : typeof body?.message === "string"
         ? body.message
-        : res.statusText || "Erreur réseau";
+        : res.statusText;
   return new ApiError(res.status, message, body?.code);
 }
 
-export function createClient(baseUrl: string, { handleUnauthorized = true } = {}) {
+export function createClient(baseUrl: string) {
   async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const headers = new Headers();
     const token = tokenStore.get();
-    if (token && !token.startsWith("mock:")) {
-      headers.set("Authorization", `Bearer ${token}`);
-    }
+    if (token) headers.set("Authorization", `Bearer ${token}`);
     if (body !== undefined) headers.set("Content-Type", "application/json");
 
     const res = await fetch(`${baseUrl}${path}`, {
@@ -53,9 +54,9 @@ export function createClient(baseUrl: string, { handleUnauthorized = true } = {}
       body: body === undefined ? undefined : JSON.stringify(body),
     });
 
-    if (handleUnauthorized && res.status === 401 && path !== "/auth/login") {
+    if (res.status === 401 && path !== "/auth/login") {
       tokenStore.clear();
-      if (window.location.pathname !== "/login") {
+      if (!window.location.pathname.startsWith("/c/")) {
         window.location.assign("/login");
       }
     }
@@ -72,10 +73,21 @@ export function createClient(baseUrl: string, { handleUnauthorized = true } = {}
   };
 }
 
-export const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000/api/v1";
-export const AI_URL = import.meta.env.VITE_AI_URL || "http://localhost:8001";
-export const api = createClient(API_URL);
-export const publicApi = createClient(API_URL, { handleUnauthorized: false });
-export const aiApi = createClient(AI_URL, { handleUnauthorized: false });
-export const USE_MOCKS = import.meta.env.VITE_USE_MOCKS !== "false";
-export const DEMO_MODE = import.meta.env.VITE_DEMO_MODE !== "false";
+const API_BASE =
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_API_URL ??
+  "http://localhost:8000/api/v1";
+
+const AI_BASE =
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_AI_URL ??
+  "http://localhost:8001";
+
+export const api = createClient(API_BASE);
+export const aiApi = createClient(AI_BASE);
+
+export const USE_MOCKS =
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_USE_MOCKS ===
+  "true";
+
+export const DEMO_MODE =
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_DEMO_MODE !==
+  "false";

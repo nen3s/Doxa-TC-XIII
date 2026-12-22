@@ -37,6 +37,7 @@ class ErrorCode(str, Enum):
     INVALID_WEBHOOK_SIGNATURE = "INVALID_WEBHOOK_SIGNATURE", 401, "Invalid webhook signature"
     PROVIDER_RATE_LIMITED = "PROVIDER_RATE_LIMITED", 429, "External calendar provider rate limit exceeded"
     PROVIDER_UNAVAILABLE = "PROVIDER_UNAVAILABLE", 503, "External calendar provider unavailable"
+    STORAGE_UNAVAILABLE = "STORAGE_UNAVAILABLE", 503, "Document storage is unavailable"
     RESOURCE_PURGED = "RESOURCE_PURGED", 410, "Data was purged under the retention policy"
     VALIDATION_ERROR = "VALIDATION_ERROR", 422, "Validation error"
     GRID_WEIGHTS_INVALID = "GRID_WEIGHTS_INVALID", 422, "Criteria weights must sum to 100"

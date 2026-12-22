@@ -1,4 +1,4 @@
-"""API v1 router aggregating all 45 core endpoints and 6 Calendly integration routes."""
+"""API v1 router aggregating all 46 core endpoints and 6 Calendly integration routes."""
 from fastapi import APIRouter
 
 from app.api.v1.routers import (

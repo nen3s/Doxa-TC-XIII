@@ -29,9 +29,9 @@ flowchart TD
     GATE --> ORCH["Orchestrateur (LangGraph Supervisor)<br/>Route selon intention + rôle autorisé"]
 
     ORCH --> A1["Agent 1 : Besoin & Fiche [P1 léger]<br/>(MANAGER / RECRUITER)"]
-    ORCH --> A2["Agent 2 : RAG & Présélection [P0]<br/>(RECRUITER / OP_EVAL assigné)"]
-    ORCH --> A3["Agent 3 : Planification & Reprog. [P0]<br/>(INTERNAL_EVAL uniquement ;<br/>OP_EVAL signalement)"]
-    ORCH --> A4["Agent 4 : Questions [P0] & Divergences [P1]<br/>(OP_EVAL / DRH / RECRUITER)"]
+    ORCH --> A2["Agent 2 : RAG & Présélection [P0]<br/>(RECRUITER / OPERATIONAL_EVALUATOR assigné)"]
+    ORCH --> A3["Agent 3 : Planification & Reprog. [P0]<br/>(INTERNAL_EVALUATOR uniquement ;<br/>OPERATIONAL_EVALUATOR signalement)"]
+    ORCH --> A4["Agent 4 : Questions [P0] & Divergences [P1]<br/>(OPERATIONAL_EVALUATOR / DRH / RECRUITER)"]
 
     A2 --> RAG_API["Backend /ai-tools/rag/search"]
     A3 --> SCH_DRY["Backend /ai-tools/scheduling/propose (dry_run)"]

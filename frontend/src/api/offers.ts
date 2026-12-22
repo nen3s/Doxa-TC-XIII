@@ -1,128 +1,127 @@
-import { api, ApiError, USE_MOCKS, withQuery } from "./client";
+import { api, tokenStore, USE_MOCKS, withQuery } from "./client";
 import type { OfferStatus, SearchChannel } from "./enums";
-import { delay, enrichOffer, getActiveMockUser, mockDb, nextId, pushAudit, pushNotif } from "./mockStore";
-import type { Id, JobOffer, JobOfferDetail, OfferVersion, Page, Strategy } from "./types";
+import { mockPage } from "./mocks";
+import type { Id, JobOffer, OfferVersion, Page } from "./types";
 
-export interface OfferFilters {
-  status?: OfferStatus;
-  department?: string;
-  page?: number;
-  size?: number;
-}
+const isMockMode = () => USE_MOCKS || (tokenStore.get() ?? "").startsWith("mock:");
 
-export interface NewVersionInput {
-  title: string;
-  description: string;
-  locations: string[];
-  qualifications: string;
-  conditions: string;
-}
+let mockOffersStore: JobOffer[] = [
+  {
+    id: "off-1",
+    request_id: "req-2",
+    recruiter_id: "mock-recruiter",
+    status: "OPEN",
+    current_version: {
+      id: "ver-1",
+      offer_id: "off-1",
+      version_number: "v1.0",
+      title: "Analyste Données Bancaires",
+      description: "Concevoir des tableaux de bord Power BI et fiabiliser les indicateurs de risque.",
+      locations: ["Alger"],
+      qualifications: "Bac+5 Data / Finance, 2+ ans Power BI & SQL en contexte bancaire.",
+      conditions: "CDI · Temps plein · Hybride",
+      is_frozen: true,
+      created_by: "mock-recruiter",
+      created_at: "2026-12-18T14:30:00Z",
+    },
+    strategy_channels: ["INTERNAL", "JOBBOARD", "NETWORK"],
+    strategy_status: "APPROVED",
+    criteria: [
+      { id: "c1", label: "Expérience Power BI & SQL", category: "TECH", weight: 50, max_score: 20 },
+      { id: "c2", label: "Analyse & rigueur", category: "REASONING", weight: 30, max_score: 20 },
+      { id: "c3", label: "Restitution métier", category: "SOFT", weight: 20, max_score: 20 },
+    ],
+    closed_by: null,
+    closed_at: null,
+    created_at: "2026-12-18T14:00:00Z",
+  },
+  {
+    id: "off-2",
+    request_id: "req-1",
+    recruiter_id: "mock-recruiter",
+    status: "DRAFT",
+    current_version: {
+      id: "ver-2",
+      offer_id: "off-2",
+      version_number: "v1.0",
+      title: "Chargé de comptes B2B",
+      description: "Développer le portefeuille clients Ouest.",
+      locations: ["Oran", "Tlemcen"],
+      qualifications: "Expérience B2B, Français courant.",
+      conditions: "CDI · Déplacements régionaux",
+      is_frozen: false,
+      created_by: "mock-recruiter",
+      created_at: "2026-12-20T10:00:00Z",
+    },
+    strategy_channels: ["INTERNAL"],
+    strategy_status: "PROPOSED",
+    criteria: [],
+    closed_by: null,
+    closed_at: null,
+    created_at: "2026-12-20T10:00:00Z",
+  },
+];
 
-export async function listOffers(filters: OfferFilters = {}): Promise<Page<JobOffer>> {
-  if (USE_MOCKS) {
-    await delay(160);
-    const user = getActiveMockUser();
-    const filtered = mockDb.offers.filter((o) => {
-      if (user.role === "OPERATIONAL_EVALUATOR" && o.status === "CLOSED") return false;
-      if (filters.status && o.status !== filters.status) return false;
-      if (filters.department && o.department !== filters.department) return false;
-      return true;
-    });
-    const items = filtered.map(enrichOffer);
-    return { items, total: items.length, page: filters.page ?? 1, size: filters.size ?? 20 };
+export async function listOffers(status?: OfferStatus): Promise<Page<JobOffer>> {
+  if (isMockMode()) {
+    const items = status ? mockOffersStore.filter((o) => o.status === status) : mockOffersStore;
+    return mockPage(items);
   }
-  return api.get(withQuery("/offers", { ...filters }));
+  return api.get<Page<JobOffer>>(withQuery("/offers", { status }));
 }
 
-export async function getOffer(id: Id): Promise<JobOfferDetail> {
-  if (USE_MOCKS) {
-    await delay(140);
-    const offer = mockDb.offers.find((o) => o.id === id);
-    if (!offer) throw new ApiError(404, "Offre introuvable");
-    const user = getActiveMockUser();
-    if (user.role === "OPERATIONAL_EVALUATOR" && offer.status === "CLOSED") {
-      throw new ApiError(403, "Cette offre a été clôturée par le recruteur. Votre accès aux dossiers est révoqué.", "OFFER_CLOSED_ACCESS_REVOKED");
-    }
-    return { ...offer, ...enrichOffer(offer) };
-  }
-  return api.get(`/offers/${id}`);
-}
-
-export async function createOfferVersion(offerId: Id, data: NewVersionInput): Promise<OfferVersion> {
-  if (USE_MOCKS) {
-    await delay(200);
-    const offer = mockDb.offers.find((o) => o.id === offerId);
-    if (!offer) throw new ApiError(404, "Offre introuvable");
-    if (offer.status === "CLOSED") throw new ApiError(403, "Offre clôturée.", "OFFER_CLOSED");
-    const user = getActiveMockUser();
-    const versionNumber = `v1.${offer.versions.length}`;
+export async function createOfferVersion(
+  offerId: Id,
+  payload: {
+    title: string;
+    description: string;
+    locations: string[];
+    qualifications: string;
+    conditions: string;
+  },
+): Promise<OfferVersion> {
+  if (isMockMode()) {
     const version: OfferVersion = {
-      id: nextId("v"),
-      offer_id: offer.id,
-      version_number: versionNumber,
-      ...data,
-      is_frozen: offer.status === "OPEN",
-      created_by: user.id,
+      id: `ver-${Date.now()}`,
+      offer_id: offerId,
+      version_number: "v1.1",
+      ...payload,
+      is_frozen: false,
+      created_by: "mock-recruiter",
       created_at: new Date().toISOString(),
     };
-    offer.versions.push(version);
-    offer.current_version = version;
-    pushAudit(user, "OFFER_VERSION_CREATED", "job_offer_version", version.id, {
-      offer_id: offer.id,
-      offer_version: versionNumber,
-    });
+    mockOffersStore = mockOffersStore.map((o) =>
+      o.id === offerId ? { ...o, current_version: version } : o,
+    );
     return version;
   }
-  return api.post(`/offers/${offerId}/versions`, data);
+  return api.post<OfferVersion>(`/offers/${offerId}/versions`, payload);
 }
 
 export async function submitStrategy(
   offerId: Id,
   channels: SearchChannel[],
-  notes: string
-): Promise<Strategy> {
-  if (USE_MOCKS) {
-    await delay(200);
-    const offer = mockDb.offers.find((o) => o.id === offerId);
-    if (!offer) throw new ApiError(404, "Offre introuvable");
-    const user = getActiveMockUser();
-    offer.strategy_channels = channels;
-    offer.strategy_notes = notes;
-    offer.strategy_status = "PROPOSED";
-    offer.status = "STRATEGY_PENDING";
-    pushNotif("STRATEGY_PROPOSED", "Stratégie à valider", `${offer.current_version?.title ?? offer.id} soumise à validation DRH.`, "job_offer", offer.id);
-    pushAudit(user, "STRATEGY_PROPOSED", "job_offer", offer.id, { offer_id: offer.id });
-    return {
-      offer_id: offer.id,
-      channels,
-      notes,
-      status: "PROPOSED",
-      validated_by: null,
-      drh_comment: null,
-    };
+  notes: string,
+): Promise<void> {
+  if (isMockMode()) {
+    mockOffersStore = mockOffersStore.map((o) =>
+      o.id === offerId
+        ? { ...o, strategy_channels: channels, strategy_status: "PROPOSED", status: "STRATEGY_PENDING" }
+        : o,
+    );
+    return;
   }
-  return api.post(`/offers/${offerId}/strategy`, { channels, notes });
+  await api.post(`/offers/${offerId}/strategy`, { channels, notes });
 }
 
 export async function closeOffer(offerId: Id, reason: string): Promise<JobOffer> {
-  if (USE_MOCKS) {
-    await delay(220);
-    const user = getActiveMockUser();
-    if (user.role !== "RECRUITER") {
-      throw new ApiError(403, "Seul le Recruteur interne peut clôturer une offre.");
-    }
-    const offer = mockDb.offers.find((o) => o.id === offerId);
-    if (!offer) throw new ApiError(404, "Offre introuvable");
-    offer.status = "CLOSED";
-    offer.closed_by = user.id;
-    offer.closed_at = new Date().toISOString();
-    pushAudit(user, "OFFER_CLOSED", "job_offer", offer.id, {
-      offer_id: offer.id,
-      offer_version: offer.current_version?.version_number,
-      reason,
-    });
-    pushNotif("OFFER_CLOSED", "Offre clôturée — accès révoqué", `Les accès évaluateurs opérationnels pour « ${offer.current_version?.title} » ont été révoqués.`, "job_offer", offer.id);
-    return enrichOffer(offer);
+  if (isMockMode()) {
+    mockOffersStore = mockOffersStore.map((o) =>
+      o.id === offerId
+        ? { ...o, status: "CLOSED", closed_by: "mock-recruiter", closed_at: new Date().toISOString() }
+        : o,
+    );
+    return mockOffersStore.find((o) => o.id === offerId)!;
   }
-  return api.post(`/offers/${offerId}/close`, { reason });
+  return api.post<JobOffer>(`/offers/${offerId}/close`, { reason });
 }

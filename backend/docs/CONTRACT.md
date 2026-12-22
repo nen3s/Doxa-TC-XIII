@@ -1,8 +1,9 @@
 # API contract (Full Implementation)
 
-Source of truth: `app/api/v1/routes.py` (45 core endpoints + 6 Calendly routes = 51 `/api/v1` operations), `app/core/enums.py`, `app/core/errors.py`.
+Source of truth: `app/api/v1/routes.py` (46 core endpoints + 6 Calendly routes = 52 `/api/v1` operations), `app/core/enums.py`, `app/core/errors.py`.
 Base path `/api/v1`. Errors: `{"detail": "...", "code": "..."}`. Timestamps need a timezone.
 Lists with `page` and `size` return `{items, total, page, size}`.
+Candidate CVs and supporting documents can be uploaded to a private S3-compatible bucket through the signed candidate magic-link route. Stored files are served through the existing RBAC-checked download route and deleted when retention purges their application.
 
 ## Error codes
 
@@ -29,6 +30,7 @@ Lists with `page` and `size` return `{items, total, page, size}`.
 | `INVALID_WEBHOOK_SIGNATURE` | 401 | Invalid webhook signature |
 | `PROVIDER_RATE_LIMITED` | 429 | External calendar provider rate limit exceeded |
 | `PROVIDER_UNAVAILABLE` | 503 | External calendar provider unavailable |
+| `STORAGE_UNAVAILABLE` | 503 | Candidate document storage is unavailable or not configured |
 | `RESOURCE_PURGED` | 410 | Data was purged under the retention policy |
 | `VALIDATION_ERROR` | 422 | Validation error |
 | `GRID_WEIGHTS_INVALID` | 422 | Criteria weights must sum to 100 |
@@ -44,5 +46,6 @@ Lists with `page` and `size` return `{items, total, page, size}`.
 - New enum `ManagerStance`; `manager-opinion` requires `stance`.
 - `POST /offers/{id}/versions` takes `carry_over_grid` (default true).
 - `scheduling/propose` returns `confirmation_token`; `scheduling/commit` requires it.
+- `POST /candidate/magic/{token}/documents` uploads a PDF or DOCX (maximum 15 MiB) to private document storage.
 - Candidates see only `RECEIVED`, `IN_PROGRESS`, `NOT_RETAINED`, `SELECTED`.
 - All identifiers are UUIDs, except `slot_id`, which is a string.

@@ -1,130 +1,94 @@
 import { useState } from "react";
-import { AlertTriangle, X } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 
 interface ConfirmModalProps {
   open: boolean;
-  onClose: () => void;
-  onConfirm: (reason: string) => void | Promise<void>;
+  onOpenChange: (open: boolean) => void;
   title: string;
   description: string;
   confirmLabel?: string;
   cancelLabel?: string;
-  variant?: "primary" | "amber" | "destructive";
+  variant?: "default" | "destructive";
   requireReason?: boolean;
   reasonLabel?: string;
   reasonPlaceholder?: string;
-  loading?: boolean;
+  isLoading?: boolean;
+  onConfirm: (reason: string) => void;
 }
 
 export function ConfirmModal({
   open,
-  onClose,
-  onConfirm,
+  onOpenChange,
   title,
   description,
   confirmLabel = "Confirmer",
   cancelLabel = "Annuler",
-  variant = "primary",
+  variant = "default",
   requireReason = false,
-  reasonLabel = "Motif / commentaire",
-  reasonPlaceholder = "Précisez la raison de cette décision…",
-  loading = false,
+  reasonLabel = "Motif (obligatoire)",
+  reasonPlaceholder = "Précisez la raison...",
+  isLoading = false,
+  onConfirm,
 }: ConfirmModalProps) {
   const [reason, setReason] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const canConfirm = !requireReason || reason.trim().length > 0;
 
-  if (!open) return null;
-
-  const handleClose = () => {
+  function handleConfirm() {
+    if (!canConfirm) return;
+    onConfirm(reason.trim());
     setReason("");
-    setError(null);
-    onClose();
-  };
-
-  const handleSubmit = async () => {
-    if (requireReason && !reason.trim()) {
-      setError("Ce motif est obligatoire.");
-      return;
-    }
-    setError(null);
-    await onConfirm(reason.trim());
-    setReason("");
-  };
+  }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0d2b45]/45 p-4 backdrop-blur-[2px]"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="doxa-modal-title"
-    >
-      <div className="animate-doxa-in w-full max-w-lg rounded-2xl border border-[#e2e8f0] bg-white p-6 shadow-2xl">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <div
-              className={cn(
-                "flex size-10 shrink-0 items-center justify-center rounded-xl",
-                variant === "destructive" && "bg-red-100 text-red-700",
-                variant === "amber" && "bg-[#fef3c7] text-[#92400e]",
-                variant === "primary" && "bg-[#e6f0f5] text-[#1e5a6e]"
-              )}
-            >
-              <AlertTriangle className="size-5" />
-            </div>
-            <div>
-              <h3 id="doxa-modal-title" className="text-lg font-semibold text-[#0d2b45]">
-                {title}
-              </h3>
-              <p className="mt-1 text-sm leading-relaxed text-[#5b6b7a]">{description}</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={handleClose}
-            className="rounded-lg p-1 text-[#5b6b7a] hover:bg-slate-100"
-            aria-label="Fermer"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
 
-        {(requireReason || variant !== "primary") && (
-          <div className="mt-4">
-            <label className="mb-1.5 block text-sm font-medium text-[#0d2b45]">
-              {reasonLabel} {requireReason && <span className="text-red-600">*</span>}
-            </label>
-            <textarea
+        {requireReason && (
+          <div className="space-y-1.5 py-2">
+            <Label htmlFor="confirm-reason">{reasonLabel}</Label>
+            <Textarea
+              id="confirm-reason"
               rows={3}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder={reasonPlaceholder}
-              className="w-full rounded-xl border border-[#e2e8f0] bg-[#f7f9fb] px-3 py-2 text-sm text-[#0d2b45] outline-none focus:border-[#1e5a6e] focus:bg-white focus:ring-2 focus:ring-[#1e5a6e]/15"
             />
-            {error && <p className="mt-1 text-xs font-medium text-red-600">{error}</p>}
           </div>
         )}
 
-        <div className="mt-6 flex items-center justify-end gap-2.5">
-          <Button type="button" variant="outline" onClick={handleClose} disabled={loading}>
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            disabled={isLoading}
+          >
             {cancelLabel}
           </Button>
           <Button
             type="button"
-            onClick={handleSubmit}
-            disabled={loading}
-            className={cn(
-              "rounded-xl px-4 text-white",
-              variant === "destructive" && "bg-red-600 hover:bg-red-700",
-              variant === "amber" && "bg-amber-600 hover:bg-amber-700",
-              variant === "primary" && "bg-[#1e5a6e] hover:bg-[#17495a]"
-            )}
+            variant={variant}
+            onClick={handleConfirm}
+            disabled={!canConfirm || isLoading}
           >
-            {loading ? "Traitement…" : confirmLabel}
+            {isLoading ? "En cours..." : confirmLabel}
           </Button>
-        </div>
-      </div>
-    </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

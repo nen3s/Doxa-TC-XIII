@@ -1,73 +1,70 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { getMe, login as apiLogin, loginDemoRole, logout as apiLogout } from "@/api/auth";
-import { tokenStore } from "@/api/client";
 import type { Role } from "@/api/enums";
+import { getMe, login as apiLogin, logout as apiLogout } from "@/api/auth";
+import { tokenStore } from "@/api/client";
+import { mockUser } from "@/api/mocks";
 import type { User } from "@/api/types";
 
 interface AuthContextValue {
   user: User | null;
-  loading: boolean;
+  isLoading: boolean;
   login: (email: string, password: string) => Promise<User>;
-  switchDemoRole: (role: Exclude<Role, "CANDIDATE">) => User;
+  loginDemo: (role: Role) => User;
   logout: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function getInitialUser(): User | null {
+  const token = tokenStore.get();
+  if (token && token.startsWith("mock:")) {
+    const role = (token.replace("mock:", "") || "MANAGER") as Role;
+    return mockUser(role);
+  }
+  return null;
+}
+
+function getInitialLoading(): boolean {
+  const token = tokenStore.get();
+  return Boolean(token && !token.startsWith("mock:"));
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(() => Boolean(tokenStore.get()));
-  const queryClient = useQueryClient();
+  const [user, setUser] = useState<User | null>(getInitialUser);
+  const [isLoading, setIsLoading] = useState<boolean>(getInitialLoading);
 
   useEffect(() => {
     const token = tokenStore.get();
-    if (!token) return;
-    let active = true;
+    if (!token || token.startsWith("mock:")) return;
     getMe()
-      .then((me) => {
-        if (active) setUser(me);
-      })
+      .then(setUser)
       .catch(() => {
         tokenStore.clear();
-        if (active) setUser(null);
+        setUser(null);
       })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
+      .finally(() => setIsLoading(false));
   }, []);
 
-  const login = useCallback(
-    async (email: string, password: string) => {
-      const next = await apiLogin(email, password);
-      queryClient.clear();
-      setUser(next);
-      return next;
-    },
-    [queryClient]
-  );
+  const login = useCallback(async (email: string, password: string) => {
+    const loggedIn = await apiLogin(email, password);
+    setUser(loggedIn);
+    return loggedIn;
+  }, []);
 
-  const switchDemoRole = useCallback(
-    (role: Exclude<Role, "CANDIDATE">) => {
-      const next = loginDemoRole(role);
-      queryClient.clear();
-      setUser(next);
-      return next;
-    },
-    [queryClient]
-  );
+  const loginDemo = useCallback((role: Role) => {
+    tokenStore.set(`mock:${role}`);
+    const demoUser = mockUser(role);
+    setUser(demoUser);
+    return demoUser;
+  }, []);
 
   const logout = useCallback(() => {
     apiLogout();
-    queryClient.clear();
     setUser(null);
-  }, [queryClient]);
+  }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, switchDemoRole, logout }}>
+    <AuthContext.Provider value={{ user, isLoading, login, loginDemo, logout }}>
       {children}
     </AuthContext.Provider>
   );

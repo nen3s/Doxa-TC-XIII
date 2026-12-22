@@ -1,6 +1,8 @@
-import { api, USE_MOCKS, withQuery } from "./client";
-import { delay, getActiveMockUser, mockDb, pushAudit } from "./mockStore";
+import { api, tokenStore, USE_MOCKS, withQuery } from "./client";
+import { mockPage } from "./mocks";
 import type { AuditLog, Id, Page } from "./types";
+
+const isMockMode = () => USE_MOCKS || (tokenStore.get() ?? "").startsWith("mock:");
 
 export interface AuditFilters {
   offer_id?: Id;
@@ -13,34 +15,74 @@ export interface AuditFilters {
   size?: number;
 }
 
+let mockAuditStore: AuditLog[] = [
+  {
+    id: "aud-1",
+    actor_id: "u-mgr",
+    actor_role: "MANAGER",
+    action: "REQUEST_SUBMITTED",
+    entity_type: "request",
+    entity_id: "req-2",
+    offer_id: null,
+    application_id: null,
+    offer_version: null,
+    reason: null,
+    metadata: { title: "Analyste Données Bancaires" },
+    created_at: "2026-12-15T10:00:00Z",
+  },
+  {
+    id: "aud-2",
+    actor_id: "u-drh",
+    actor_role: "DRH",
+    action: "GRID_FROZEN",
+    entity_type: "offer",
+    entity_id: "off-1",
+    offer_id: "off-1",
+    application_id: null,
+    offer_version: "v1.0",
+    reason: "Grille validée et figée avant ouverture",
+    metadata: { retention_expires_at: "2027-12-18T14:00:00Z" },
+    created_at: "2026-12-18T14:00:00Z",
+  },
+  {
+    id: "aud-3",
+    actor_id: "u-rec",
+    actor_role: "RECRUITER",
+    action: "APPLICATION_EVALUATED",
+    entity_type: "application",
+    entity_id: "app-old",
+    offer_id: "off-0",
+    application_id: "app-old",
+    offer_version: "v1.0",
+    reason: "Dossier archivé > 1 an",
+    metadata: { retention_expires_at: "2025-11-01T00:00:00Z", is_purged: true },
+    created_at: "2024-11-01T09:00:00Z",
+  },
+];
+
 export async function listAuditLogs(filters: AuditFilters = {}): Promise<Page<AuditLog>> {
-  if (USE_MOCKS) {
-    await delay(140);
-    const items = mockDb.auditLogs.filter((l) => {
-      if (filters.offer_id && l.offer_id !== filters.offer_id) return false;
-      if (filters.action && !l.action.toLowerCase().includes(filters.action.toLowerCase())) return false;
-      if (filters.actor_id && l.actor_id !== filters.actor_id) return false;
-      return true;
-    });
-    return { items, total: items.length, page: filters.page ?? 1, size: filters.size ?? 50 };
-  }
-  return api.get(withQuery("/audit-logs", { ...filters }));
+  if (isMockMode()) return mockPage(mockAuditStore);
+  return api.get<Page<AuditLog>>(withQuery("/audit-logs", { ...filters }));
 }
 
-export async function runRetentionPurge(): Promise<{ purged_count: number }> {
-  if (USE_MOCKS) {
-    await delay(260);
-    const now = Date.now();
-    let count = 0;
-    for (const app of mockDb.applications) {
-      if (!app.is_purged && app.retention_expires_at && new Date(app.retention_expires_at).getTime() < now) {
-        app.is_purged = true;
-        count += 1;
-      }
-    }
-    const user = getActiveMockUser();
-    pushAudit(user, "RETENTION_PURGE", "system", "retention", { reason: `Purge manuelle déclenchée (${count} dossier(s)).` });
-    return { purged_count: count };
+export async function purgeExpiredApplications(): Promise<{ purged_count: number }> {
+  if (isMockMode()) {
+    const purgedEntry: AuditLog = {
+      id: `aud-${Date.now()}`,
+      actor_id: "u-drh",
+      actor_role: "DRH",
+      action: "RETENTION_PURGE",
+      entity_type: "system",
+      entity_id: "purge",
+      offer_id: null,
+      application_id: null,
+      offer_version: null,
+      reason: "Purge automatique rétention > 1 an",
+      metadata: { purged_count: 1 },
+      created_at: new Date().toISOString(),
+    };
+    mockAuditStore = [purgedEntry, ...mockAuditStore];
+    return { purged_count: 1 };
   }
-  return api.post("/admin/retention/purge");
+  return api.post<{ purged_count: number }>("/admin/retention/purge");
 }

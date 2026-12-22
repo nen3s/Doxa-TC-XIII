@@ -1,146 +1,139 @@
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Clock,
-  HelpCircle,
-  Lock,
-  RefreshCw,
-  ShieldAlert,
-  XCircle,
-} from "lucide-react";
+import { HelpCircle, Lock } from "lucide-react";
 import type {
   ApplicationStatus,
   FinalVote,
   InterviewStatus,
+  InterviewType,
   OfferStatus,
   RequestStatus,
+  Role,
 } from "@/api/enums";
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
-type AnyStatus = RequestStatus | OfferStatus | ApplicationStatus | InterviewStatus | FinalVote | string;
+type AnyStatus =
+  | RequestStatus
+  | OfferStatus
+  | ApplicationStatus
+  | InterviewStatus
+  | FinalVote;
 
-interface StyleDef {
+interface StatusStyle {
   label: string;
-  classes: string;
-  icon?: typeof CheckCircle2;
+  className: string;
+  icon?: "question" | "lock";
+  title?: string;
 }
 
-const REQUEST_STYLES: Record<RequestStatus, StyleDef> = {
-  DRAFT: { label: "Brouillon", classes: "bg-slate-100 text-slate-700 border-slate-200", icon: Clock },
-  SUBMITTED: { label: "Soumise", classes: "bg-blue-50 text-blue-700 border-blue-200", icon: Clock },
+const STATUS_MAP: Record<AnyStatus, StatusStyle> = {
+  // RequestStatus
+  DRAFT: { label: "Brouillon", className: "bg-slate-100 text-slate-700 border-slate-200" },
+  SUBMITTED: { label: "Soumise", className: "bg-blue-100 text-blue-800 border-blue-200" },
   NEEDS_CLARIFICATION: {
-    label: "Précisions demandées ≠ refusée",
-    classes: "bg-[#fef3c7] text-[#92400e] border-[#f59e0b]",
-    icon: HelpCircle,
+    label: "Précisions demandées",
+    className: "bg-amber-100 text-amber-900 border-amber-300",
+    icon: "question",
+    title: "Précisions demandées ≠ refusée",
   },
-  APPROVED: { label: "Approuvée", classes: "bg-emerald-50 text-emerald-700 border-emerald-200", icon: CheckCircle2 },
-  REFUSED: { label: "Refusée", classes: "bg-red-50 text-red-700 border-red-200", icon: XCircle },
-};
+  APPROVED: { label: "Approuvée", className: "bg-emerald-100 text-emerald-800 border-emerald-200" },
+  REFUSED: { label: "Refusée", className: "bg-red-100 text-red-800 border-red-200" },
 
-const OFFER_STYLES: Record<OfferStatus, StyleDef> = {
-  DRAFT: { label: "Brouillon", classes: "bg-slate-100 text-slate-700 border-slate-200", icon: Clock },
+  // OfferStatus
   STRATEGY_PENDING: {
     label: "Stratégie en attente",
-    classes: "bg-indigo-50 text-indigo-700 border-indigo-200",
-    icon: Clock,
+    className: "bg-indigo-100 text-indigo-800 border-indigo-200",
   },
-  OPEN: { label: "Ouverte", classes: "bg-emerald-50 text-emerald-700 border-emerald-200", icon: CheckCircle2 },
+  OPEN: { label: "Ouverte", className: "bg-emerald-100 text-emerald-800 border-emerald-200" },
   CLOSED: {
-    label: "Clôturée · Accès révoqué",
-    classes: "bg-slate-200 text-slate-800 border-slate-300",
-    icon: Lock,
+    label: "Clôturée — Accès révoqué",
+    className: "bg-slate-200 text-slate-800 border-slate-300",
+    icon: "lock",
+    title: "Accès évaluateurs révoqué",
   },
-};
 
-const APPLICATION_STYLES: Record<ApplicationStatus, StyleDef> = {
-  RECEIVED: { label: "Reçue", classes: "bg-slate-100 text-slate-700 border-slate-200" },
-  PRESELECTED: { label: "Présélectionnée", classes: "bg-blue-50 text-blue-700 border-blue-200" },
-  REJECTED: { label: "Écartée", classes: "bg-red-50 text-red-700 border-red-200", icon: XCircle },
-  INTERVIEW_SCHEDULED: { label: "Entretien planifié", classes: "bg-cyan-50 text-cyan-800 border-cyan-200" },
-  EVALUATED: { label: "Évaluée", classes: "bg-violet-50 text-violet-700 border-violet-200" },
+  // ApplicationStatus
+  RECEIVED: { label: "Reçue", className: "bg-slate-100 text-slate-700 border-slate-200" },
+  PRESELECTED: { label: "Présélectionnée", className: "bg-blue-100 text-blue-800 border-blue-200" },
+  REJECTED: { label: "Écartée", className: "bg-red-100 text-red-800 border-red-200" },
+  INTERVIEW_SCHEDULED: {
+    label: "Entretien planifié",
+    className: "bg-cyan-100 text-cyan-800 border-cyan-200",
+  },
+  EVALUATED: { label: "Évaluée", className: "bg-violet-100 text-violet-800 border-violet-200" },
   COMPLEMENT_REQUESTED: {
     label: "Complément demandé",
-    classes: "bg-[#fef3c7] text-[#92400e] border-[#f59e0b]",
-    icon: AlertTriangle,
+    className: "bg-amber-100 text-amber-900 border-amber-300",
   },
   FINAL_SELECTED: {
-    label: "Retenue",
-    classes: "bg-emerald-100 text-emerald-800 border-emerald-300",
-    icon: CheckCircle2,
+    label: "Retenu(e)",
+    className: "bg-emerald-100 text-emerald-900 border-emerald-300",
   },
-  FINAL_NOT_SELECTED: { label: "Non retenue", classes: "bg-slate-200 text-slate-800 border-slate-300" },
-};
+  FINAL_NOT_SELECTED: {
+    label: "Non retenu(e)",
+    className: "bg-slate-200 text-slate-700 border-slate-300",
+  },
 
-const INTERVIEW_STYLES: Record<InterviewStatus, StyleDef> = {
-  PROPOSED: { label: "Proposé", classes: "bg-sky-50 text-sky-700 border-sky-200" },
-  CONFIRMED: { label: "Confirmé", classes: "bg-emerald-50 text-emerald-700 border-emerald-200", icon: CheckCircle2 },
+  // InterviewStatus
+  PROPOSED: { label: "Proposé", className: "bg-sky-100 text-sky-800 border-sky-200" },
+  CONFIRMED: { label: "Confirmé", className: "bg-emerald-100 text-emerald-800 border-emerald-200" },
   RESCHEDULE_REQUESTED: {
     label: "Report demandé",
-    classes: "bg-[#fef3c7] text-[#92400e] border-[#f59e0b]",
-    icon: RefreshCw,
+    className: "bg-amber-100 text-amber-900 border-amber-300",
   },
   CANCELLED_EVALUATOR: {
-    label: "Désistement évaluateur",
-    classes: "bg-red-100 text-red-800 border-red-300",
-    icon: ShieldAlert,
+    label: "Annulé (évaluateur)",
+    className: "bg-red-600 text-white border-red-700",
   },
-  RESCHEDULED: { label: "Reprogrammé", classes: "bg-violet-50 text-violet-700 border-violet-200", icon: RefreshCw },
-  COMPLETED: { label: "Terminé", classes: "bg-slate-100 text-slate-700 border-slate-200", icon: CheckCircle2 },
-};
+  RESCHEDULED: { label: "Reprogrammé", className: "bg-violet-100 text-violet-800 border-violet-200" },
+  COMPLETED: { label: "Terminé", className: "bg-slate-100 text-slate-700 border-slate-200" },
 
-const VOTE_STYLES: Record<FinalVote, StyleDef> = {
-  PENDING: { label: "En attente", classes: "bg-slate-100 text-slate-600 border-slate-200", icon: Clock },
-  APPROVE: { label: "Approuvé", classes: "bg-emerald-50 text-emerald-700 border-emerald-200", icon: CheckCircle2 },
-  REJECT: { label: "Défavorable", classes: "bg-red-50 text-red-700 border-red-200", icon: XCircle },
+  // FinalVote
+  PENDING: { label: "En attente", className: "bg-slate-100 text-slate-700 border-slate-200" },
+  APPROVE: { label: "Favorable", className: "bg-emerald-100 text-emerald-800 border-emerald-200" },
+  REJECT: { label: "Défavorable", className: "bg-red-100 text-red-800 border-red-200" },
   REQUEST_COMPLEMENT: {
-    label: "Complément",
-    classes: "bg-[#fef3c7] text-[#92400e] border-[#f59e0b]",
-    icon: HelpCircle,
+    label: "Complément requis",
+    className: "bg-amber-100 text-amber-900 border-amber-300",
   },
 };
 
-export type BadgeKind = "request" | "offer" | "application" | "interview" | "vote" | "retention" | "ai";
+export const ROLE_LABELS: Record<Role, string> = {
+  MANAGER: "Manager",
+  DRH: "DRH",
+  RECRUITER: "Recruteur",
+  INTERNAL_EVALUATOR: "Évaluateur interne",
+  OPERATIONAL_EVALUATOR: "Évaluateur opérationnel",
+  CANDIDATE: "Candidat",
+};
+
+export const INTERVIEW_TYPE_LABELS: Record<InterviewType, string> = {
+  HR: "Entretien RH",
+  TECHNICAL: "Entretien technique",
+  PRACTICAL_TEST: "Test pratique",
+  MANAGER: "Entretien Manager",
+};
 
 export function StatusBadge({
   status,
-  kind,
   className,
 }: {
   status: AnyStatus;
-  kind: BadgeKind;
   className?: string;
 }) {
-  let def: StyleDef | undefined;
-  if (kind === "request") def = REQUEST_STYLES[status as RequestStatus];
-  else if (kind === "offer") def = OFFER_STYLES[status as OfferStatus];
-  else if (kind === "application") def = APPLICATION_STYLES[status as ApplicationStatus];
-  else if (kind === "interview") def = INTERVIEW_STYLES[status as InterviewStatus];
-  else if (kind === "vote") def = VOTE_STYLES[status as FinalVote];
-  else if (kind === "retention") {
-    def =
-      status === "PURGED"
-        ? { label: "Purgé (> 1 an)", classes: "bg-slate-200 text-slate-800 border-slate-300", icon: Lock }
-        : { label: "Rétention ≤ 1 an", classes: "bg-[#e6f0f5] text-[#1e5a6e] border-[#b7d4e6]", icon: Clock };
-  } else if (kind === "ai") {
-    def = {
-      label: status || "Assistance IA — décision humaine",
-      classes: "bg-indigo-50 text-indigo-800 border-indigo-200",
-    };
-  }
-
-  const resolved = def ?? { label: status, classes: "bg-slate-100 text-slate-700 border-slate-200" };
-  const Icon = resolved.icon;
+  const cfg = STATUS_MAP[status] ?? {
+    label: status,
+    className: "bg-slate-100 text-slate-700 border-slate-200",
+  };
 
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap",
-        resolved.classes,
-        className
-      )}
+    <Badge
+      variant="outline"
+      title={cfg.title}
+      className={cn("gap-1 font-medium", cfg.className, className)}
     >
-      {Icon && <Icon className="size-3.5 shrink-0" aria-hidden="true" />}
-      {resolved.label}
-    </span>
+      {cfg.icon === "question" && <HelpCircle className="h-3 w-3" />}
+      {cfg.icon === "lock" && <Lock className="h-3 w-3" />}
+      {cfg.label}
+    </Badge>
   );
 }

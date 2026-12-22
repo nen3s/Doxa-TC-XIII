@@ -1,180 +1,136 @@
-import { api, ApiError, USE_MOCKS, withQuery } from "./client";
+import { api, tokenStore, USE_MOCKS, withQuery } from "./client";
 import type { InterviewStatus, InterviewType } from "./enums";
-import { ALL_MOCK_USERS, delay, getActiveMockUser, mockDb, nextId, pushAudit, pushNotif } from "./mockStore";
 import type { Id, Interview } from "./types";
 
-export interface InterviewFilters {
+const isMockMode = () => USE_MOCKS || (tokenStore.get() ?? "").startsWith("mock:");
+
+let mockInterviewsStore: Interview[] = [
+  {
+    id: "int-1",
+    application_id: "app-1",
+    offer_id: "off-1",
+    candidate_name: "Sarah Boudiaf",
+    interview_type: "TECHNICAL",
+    start_at: "2026-12-23T10:00:00Z",
+    end_at: "2026-12-23T11:00:00Z",
+    proposed_slots: [],
+    candidate_constraint_text: "Examen mardi, je préfère jeudi matin.",
+    location_or_link: "Salle B2 / Visio Meet",
+    candidate_instructions: "Préparer une présentation de 10 min d'un tableau de bord Power BI.",
+    status: "RESCHEDULE_REQUESTED",
+    rescheduled_from_id: null,
+    evaluators: [
+      { evaluator_id: "mock-operational_evaluator", assigned_skills: ["Power BI", "SQL"], status: "ASSIGNED" },
+    ],
+  },
+  {
+    id: "int-2",
+    application_id: "app-3",
+    offer_id: "off-1",
+    candidate_name: "Amina Khelifi",
+    interview_type: "HR",
+    start_at: "2026-12-22T14:00:00Z",
+    end_at: "2026-12-22T15:00:00Z",
+    proposed_slots: [],
+    candidate_constraint_text: null,
+    location_or_link: "Bureau RH 1",
+    candidate_instructions: "Apporter copie du diplôme.",
+    status: "CANCELLED_EVALUATOR",
+    rescheduled_from_id: null,
+    evaluators: [
+      { evaluator_id: "mock-operational_evaluator", assigned_skills: ["Analyse & rigueur"], status: "DECLINED" },
+    ],
+  },
+];
+
+export async function listInterviews(filters: {
   offer_id?: Id;
-  evaluator_id?: Id;
   status?: InterviewStatus;
-  from?: string;
-  to?: string;
+} = {}): Promise<Interview[]> {
+  if (isMockMode()) {
+    return filters.status
+      ? mockInterviewsStore.filter((i) => i.status === filters.status)
+      : mockInterviewsStore;
+  }
+  return api.get<Interview[]>(withQuery("/interviews", { ...filters }));
 }
 
-export interface CreateInterviewInput {
+export async function createInterview(payload: {
   application_id: Id;
   interview_type: InterviewType;
-  evaluator_assignments: Array<{ evaluator_id: Id; assigned_skills: string[] }>;
-  proposed_slots: Array<{ start_at: string; end_at: string }>;
-  location_or_link: string;
-  candidate_instructions: string;
-}
-
-export interface RescheduleInterviewInput {
-  proposed_slots: Array<{ start_at: string; end_at: string }>;
-  location_or_link: string;
-  candidate_instructions: string;
-  reason: string;
-}
-
-export interface UnavailabilityInput {
-  evaluator_id: Id;
   start_at: string;
   end_at: string;
-  reason: string;
-}
-
-export async function listInterviews(filters: InterviewFilters = {}): Promise<Interview[]> {
-  if (USE_MOCKS) {
-    await delay(150);
-    const user = getActiveMockUser();
-    return mockDb.interviews.filter((iv) => {
-      const app = mockDb.applications.find((a) => a.id === iv.application_id);
-      if (app?.is_purged) return false;
-      if (user.role === "OPERATIONAL_EVALUATOR") {
-        const offer = mockDb.offers.find((o) => o.id === iv.offer_id);
-        if (offer?.status === "CLOSED") return false;
-        if (!iv.evaluators.some((e) => e.evaluator_id === user.id)) return false;
-      }
-      if (filters.offer_id && iv.offer_id !== filters.offer_id) return false;
-      if (filters.evaluator_id && !iv.evaluators.some((e) => e.evaluator_id === filters.evaluator_id)) return false;
-      if (filters.status && iv.status !== filters.status) return false;
-      return true;
-    });
-  }
-  return api.get(withQuery("/interviews", { ...filters }));
-}
-
-export async function createInterview(data: CreateInterviewInput): Promise<Interview> {
-  if (USE_MOCKS) {
-    await delay(220);
-    const app = mockDb.applications.find((a) => a.id === data.application_id);
-    if (!app) throw new ApiError(404, "Candidature introuvable");
-    const offer = mockDb.offers.find((o) => o.id === app.offer_id);
-    const user = getActiveMockUser();
-    const ivId = nextId("iv");
-    const iv: Interview = {
-      id: ivId,
-      application_id: app.id,
-      offer_id: app.offer_id,
-      offer_title: offer?.current_version?.title,
-      candidate_name: app.candidate.full_name,
-      offer_version_id: offer?.current_version?.id ?? "v-1-0",
-      interview_type: data.interview_type,
-      status: "PROPOSED",
-      start_at: null,
-      end_at: null,
-      proposed_slots: data.proposed_slots.map((s) => ({ slot_id: nextId("slot"), ...s })),
+  location_or_link: string;
+  candidate_instructions: string;
+  evaluator_ids: Id[];
+  assigned_skills: string[];
+}): Promise<Interview> {
+  if (isMockMode()) {
+    const created: Interview = {
+      id: `int-${Date.now()}`,
+      application_id: payload.application_id,
+      offer_id: "off-1",
+      candidate_name: "Sarah Boudiaf",
+      interview_type: payload.interview_type,
+      start_at: payload.start_at,
+      end_at: payload.end_at,
+      proposed_slots: [],
       candidate_constraint_text: null,
-      location_or_link: data.location_or_link,
-      candidate_instructions: data.candidate_instructions,
+      location_or_link: payload.location_or_link,
+      candidate_instructions: payload.candidate_instructions,
+      status: "PROPOSED",
       rescheduled_from_id: null,
-      evaluators: data.evaluator_assignments.map((a) => ({
-        evaluator_id: a.evaluator_id,
-        evaluator_name: ALL_MOCK_USERS.find((u) => u.id === a.evaluator_id)?.full_name ?? "Évaluateur",
-        assigned_skills: a.assigned_skills,
+      evaluators: payload.evaluator_ids.map((id) => ({
+        evaluator_id: id,
+        assigned_skills: payload.assigned_skills,
         status: "ASSIGNED",
       })),
     };
-    mockDb.interviews.unshift(iv);
-    app.status = "INTERVIEW_SCHEDULED";
-    for (const assign of iv.evaluators) {
-      mockDb.evaluations.push({
-        id: nextId("ev"),
-        interview_id: iv.id,
-        evaluator_id: assign.evaluator_id,
-        evaluator_name: assign.evaluator_name,
-        offer_version_id: iv.offer_version_id,
-        assigned_skills: assign.assigned_skills,
-        status: "ASSIGNED",
-        ai_suggested_questions: [
-          {
-            skill: assign.assigned_skills[0] ?? "Technique",
-            question: `Décrivez une réalisation concrète démontrant votre maîtrise de ${assign.assigned_skills[0] ?? "ce domaine"}.`,
-            what_to_look_for: "Impact mesurable, autonomie et clarté technique.",
-          },
-        ],
-        overall_comment: null,
-        recommendation: null,
-        submitted_at: null,
-        scores: [],
-      });
-    }
-    pushNotif("INTERVIEW_PROPOSED", "Entretien proposé", `${iv.evaluators.length} évaluateur(s) assigné(s) pour ${app.candidate.full_name}. Email magic link envoyé.`, "interview", iv.id);
-    pushAudit(user, "INTERVIEW_CREATED", "interview", iv.id, { offer_id: app.offer_id, application_id: app.id });
-    return iv;
+    mockInterviewsStore = [created, ...mockInterviewsStore];
+    return created;
   }
-  return api.post("/interviews", data);
+  return api.post<Interview>("/interviews", {
+    application_id: payload.application_id,
+    interview_type: payload.interview_type,
+    start_at: payload.start_at,
+    end_at: payload.end_at,
+    location_or_link: payload.location_or_link,
+    candidate_instructions: payload.candidate_instructions,
+    assignments: payload.evaluator_ids.map((evaluator_id) => ({
+      evaluator_id,
+      assigned_skills: payload.assigned_skills,
+    })),
+  });
 }
 
-export async function rescheduleInterview(id: Id, data: RescheduleInterviewInput): Promise<Interview> {
-  if (USE_MOCKS) {
-    await delay(220);
-    const oldIv = mockDb.interviews.find((iv) => iv.id === id);
-    if (!oldIv) throw new ApiError(404, "Entretien introuvable");
-    const user = getActiveMockUser();
-    oldIv.status = "RESCHEDULED";
-    const newIv: Interview = {
-      ...oldIv,
-      id: nextId("iv"),
-      status: "PROPOSED",
-      start_at: null,
-      end_at: null,
-      proposed_slots: data.proposed_slots.map((s) => ({ slot_id: nextId("slot"), ...s })),
-      location_or_link: data.location_or_link,
-      candidate_instructions: data.candidate_instructions,
-      rescheduled_from_id: oldIv.id,
-      evaluators: oldIv.evaluators.map((e) => ({ ...e, status: "ASSIGNED" })),
-    };
-    mockDb.interviews.unshift(newIv);
-    pushNotif("INTERVIEW_RESCHEDULED", "Entretien reprogrammé", `Ancien créneau annulé (${data.reason}). Nouveaux créneaux envoyés à ${oldIv.candidate_name}.`, "interview", newIv.id);
-    pushAudit(user, "INTERVIEW_RESCHEDULED", "interview", newIv.id, {
-      offer_id: oldIv.offer_id ?? null,
-      application_id: oldIv.application_id,
-      reason: data.reason,
-    });
-    return newIv;
-  }
-  return api.patch(`/interviews/${id}/reschedule`, data);
-}
-
-export async function reportUnavailability(data: UnavailabilityInput): Promise<{ cancelled_interview_ids: Id[] }> {
-  if (USE_MOCKS) {
-    await delay(200);
-    const user = getActiveMockUser();
-    const start = new Date(data.start_at).getTime();
-    const end = new Date(data.end_at).getTime();
-    const cancelled: Id[] = [];
-    for (const iv of mockDb.interviews) {
-      const assigned = iv.evaluators.some((e) => e.evaluator_id === data.evaluator_id);
-      if (!assigned || !["PROPOSED", "CONFIRMED"].includes(iv.status)) continue;
-      const ivTime = iv.start_at ? new Date(iv.start_at).getTime() : null;
-      if (ivTime === null || (ivTime >= start && ivTime <= end)) {
-        iv.status = "CANCELLED_EVALUATOR";
-        const targetEval = iv.evaluators.find((e) => e.evaluator_id === data.evaluator_id);
-        if (targetEval) targetEval.status = "DECLINED";
-        cancelled.push(iv.id);
-      }
-    }
-    pushNotif(
-      "INTERVIEW_CANCELLED_EVALUATOR",
-      "Indisponibilité signalée",
-      `${cancelled.length} entretien(s) basculé(s) en CANCELLED_EVALUATOR — motif : ${data.reason}`,
-      "availability",
-      data.evaluator_id
+export async function rescheduleInterview(
+  interviewId: Id,
+  payload: { start_at: string; end_at: string; reason: string },
+): Promise<Interview> {
+  if (isMockMode()) {
+    mockInterviewsStore = mockInterviewsStore.map((i) =>
+      i.id === interviewId
+        ? { ...i, start_at: payload.start_at, end_at: payload.end_at, status: "RESCHEDULED" }
+        : i,
     );
-    pushAudit(user, "EVALUATOR_UNAVAILABILITY", "availability_slot", data.evaluator_id, { reason: data.reason });
-    return { cancelled_interview_ids: cancelled };
+    return mockInterviewsStore.find((i) => i.id === interviewId)!;
   }
-  return api.post("/evaluators/unavailability", data);
+  return api.patch<Interview>(`/interviews/${interviewId}/reschedule`, payload);
+}
+
+export async function markMyUnavailability(reason: string): Promise<void> {
+  if (isMockMode()) {
+    mockInterviewsStore = mockInterviewsStore.map((i) =>
+      i.status === "PROPOSED" || i.status === "CONFIRMED"
+        ? { ...i, status: "CANCELLED_EVALUATOR" }
+        : i,
+    );
+    return;
+  }
+  await api.post("/evaluators/unavailability", {
+    evaluator_id: "me",
+    start_at: new Date().toISOString(),
+    end_at: new Date(Date.now() + 3600_000).toISOString(),
+    reason,
+  });
 }

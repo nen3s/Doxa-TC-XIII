@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,14 +11,19 @@ class Settings(BaseSettings):
     jwt_secret: str = Field(min_length=32)
     jwt_expire_minutes: int = 1440
     magic_link_secret: str = Field(min_length=32)
-    frontend_url: str = "http://localhost:3000"
-    cors_origins: list[str] = ["http://localhost:3000"]
+    frontend_url: str = "http://localhost:5173"
+    cors_origins: list[str] = ["http://localhost:5173"]
     divergence_threshold: float = 4.0
     strict_full_grid: bool = True
     retention_days: int = 365
     embedding_dim: int = 1536
     ai_confirmation_ttl_minutes: int = 15
     storage_dir: str = "/data/documents"
+    aws_endpoint_url_s3: str | None = None
+    aws_region: str | None = None
+    aws_access_key_id: SecretStr | None = Field(default=None, repr=False)
+    aws_secret_access_key: SecretStr | None = Field(default=None, repr=False)
+    documents_bucket: str = "candidate-documents"
     smtp_host: str = "mailpit"
     smtp_port: int = 1025
     smtp_from: str = "recrutement@doxa.dz"

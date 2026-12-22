@@ -1,82 +1,62 @@
-// Aligned with origin/backend: saving uses PUT /interviews/{id}/evaluation (singular).
-// Reading ai_suggested_questions uses GET /applications/{id}/evaluations.
-import { api, ApiError, USE_MOCKS } from "./client";
+import { api, tokenStore, USE_MOCKS } from "./client";
 import type { Recommendation } from "./enums";
-import { delay, getActiveMockUser, mockDb, nextId, pushAudit } from "./mockStore";
-import type { Evaluation, Id, ScoreItem } from "./types";
+import type { EvaluationOut, Id } from "./types";
 
-export interface SaveEvaluationInput {
-  scores: ScoreItem[];
-  overall_comment?: string;
-  recommendation?: Recommendation;
-  submit: boolean;
+const isMockMode = () => USE_MOCKS || (tokenStore.get() ?? "").startsWith("mock:");
+
+let mockEvaluationsStore: EvaluationOut[] = [
+  {
+    id: "eval-1",
+    interview_id: "int-1",
+    evaluator_id: "mock-operational_evaluator",
+    assigned_skills: ["Power BI", "SQL"],
+    ai_suggested_questions: [
+      {
+        skill: "Power BI",
+        question: "Comment avez-vous modélisé les indicateurs de risque crédit dans Power BI (DAX / modèle en étoile) ?",
+        what_to_observe: "Capacité à distinguer un vrai projet bancaire d'une simple formation.",
+      },
+      {
+        skill: "SQL",
+        question: "Comment optimisez-vous une requête SQL lente sur plusieurs millions de lignes ?",
+        what_to_observe: "Connaissance des index, plans d'exécution et agrégations.",
+      },
+    ],
+    overall_comment: null,
+    recommendation: null,
+    scores: [],
+    submitted_at: null,
+  },
+];
+
+export async function listApplicationEvaluations(applicationId: Id): Promise<EvaluationOut[]> {
+  if (isMockMode()) return mockEvaluationsStore;
+  return api.get<EvaluationOut[]>(`/applications/${applicationId}/evaluations`);
 }
 
-export async function listApplicationEvaluations(applicationId: Id): Promise<Evaluation[]> {
-  if (USE_MOCKS) {
-    await delay(120);
-    const user = getActiveMockUser();
-    const ivs = mockDb.interviews.filter((iv) => iv.application_id === applicationId);
-    const evals = mockDb.evaluations.filter((ev) => ivs.some((iv) => iv.id === ev.interview_id));
-    if (user.role === "OPERATIONAL_EVALUATOR") {
-      return evals.filter((ev) => ev.evaluator_id === user.id);
-    }
-    return evals;
+export async function upsertEvaluation(
+  interviewId: Id,
+  payload: {
+    overall_comment: string;
+    recommendation: Recommendation;
+    scores: Array<{ criterion_id: Id; score: number; comment?: string }>;
+  },
+): Promise<EvaluationOut> {
+  if (isMockMode()) {
+    const updated: EvaluationOut = {
+      ...mockEvaluationsStore[0],
+      interview_id: interviewId,
+      overall_comment: payload.overall_comment,
+      recommendation: payload.recommendation,
+      scores: payload.scores.map((s) => ({
+        criterion_id: s.criterion_id,
+        score: s.score,
+        comment: s.comment ?? null,
+      })),
+      submitted_at: new Date().toISOString(),
+    };
+    mockEvaluationsStore = [updated];
+    return updated;
   }
-  return api.get(`/applications/${applicationId}/evaluations`);
-}
-
-export async function saveEvaluation(interviewId: Id, data: SaveEvaluationInput): Promise<Evaluation> {
-  if (USE_MOCKS) {
-    await delay(220);
-    const user = getActiveMockUser();
-    const iv = mockDb.interviews.find((i) => i.id === interviewId);
-    if (!iv) throw new ApiError(404, "Entretien introuvable");
-    const offer = mockDb.offers.find((o) => o.id === iv.offer_id);
-    if (offer?.status === "CLOSED") {
-      throw new ApiError(403, "Offre clôturée par le recruteur. Accès révoqué.", "OFFER_CLOSED_ACCESS_REVOKED");
-    }
-    let ev = mockDb.evaluations.find((e) => e.interview_id === interviewId && e.evaluator_id === user.id);
-    if (!ev) {
-      ev = {
-        id: nextId("ev"),
-        interview_id: interviewId,
-        evaluator_id: user.id,
-        evaluator_name: user.full_name,
-        offer_version_id: iv.offer_version_id,
-        assigned_skills: [],
-        status: "DRAFT",
-        ai_suggested_questions: [],
-        overall_comment: null,
-        recommendation: null,
-        submitted_at: null,
-        scores: [],
-      };
-      mockDb.evaluations.push(ev);
-    }
-    ev.scores = data.scores;
-    ev.overall_comment = data.overall_comment ?? null;
-    ev.recommendation = data.recommendation ?? null;
-    ev.status = data.submit ? "SUBMITTED" : "DRAFT";
-    if (data.submit) {
-      ev.submitted_at = new Date().toISOString();
-      iv.status = "COMPLETED";
-      const assign = iv.evaluators.find((e) => e.evaluator_id === user.id);
-      if (assign) assign.status = "COMPLETED";
-      const app = mockDb.applications.find((a) => a.id === iv.application_id);
-      if (app) {
-        app.status = "EVALUATED";
-        app.evaluated_at = ev.submitted_at;
-        const exp = new Date();
-        exp.setDate(exp.getDate() + 365);
-        app.retention_expires_at = exp.toISOString();
-      }
-    }
-    pushAudit(user, data.submit ? "EVALUATION_SUBMITTED" : "EVALUATION_DRAFT_SAVED", "evaluation", ev.id, {
-      offer_id: iv.offer_id ?? null,
-      application_id: iv.application_id,
-    });
-    return { ...ev };
-  }
-  return api.put(`/interviews/${interviewId}/evaluation`, data);
+  return api.put<EvaluationOut>(`/interviews/${interviewId}/evaluation`, payload);
 }

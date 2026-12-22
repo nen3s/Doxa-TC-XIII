@@ -1,0 +1,14 @@
+meta {
+  name: Upload Candidate Document
+  type: http
+  seq: 63
+}
+
+post {
+  url: {{baseUrl}}/api/v1/candidate/magic/{{magicToken}}/documents
+  body:multipart-form {
+    doc_type: CV
+    file: @{{documentFilePath}}
+  }
+  auth: none
+}

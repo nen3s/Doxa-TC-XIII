@@ -9,17 +9,13 @@ from .config import settings
 
 # --- Constantes et schémas provisoires ---
 
-# Champ(s) requis pour l'upsert de chunks (à compléter selon le schéma réel du Backend)
-# TODO : compléter les noms de champs exacts tels que définis par l'API Backend
+# Champs d'un chunk attendus par POST /api/v1/ai-tools/chunks/upsert
+# (le Backend déduit application_id/offer_id du document_id).
 UPSERT_FIELDS = [
-    "document_id",
-    "application_id",
-    "offer_id",
-    "filename",
     "section",
-    "text",
     "page",
-    "chunk_index",
+    "content",
+    "embedding",
 ]
 
 
@@ -55,15 +51,30 @@ class BackendClient:
 
     # ── Chunks ──────────────────────────────────────────────────────────────
 
-    async def chunks_upsert(self, chunks: List[Dict[str, Any]]) -> httpx.Response:
-        """POST /api/v1/ai-tools/chunks/upsert  —  corps {"chunks": [...]}.
+    async def chunks_upsert(
+        self, document_id: str, chunks: List[Dict[str, Any]]
+    ) -> httpx.Response:
+        """POST /api/v1/ai-tools/chunks/upsert — corps {"document_id", "chunks": [...]}.
 
-        Le schéma des chunks est provisoire : les noms de champs sont définis
-        dans la constante UPSERT_FIELDS (avec TODO ci-dessus).
+        Chaque chunk est converti au schéma réel du Backend : section, page,
+        content et embedding.
         """
+        normalized = [
+            {
+                "section": chunk.get("section"),
+                "page": chunk.get("page"),
+                "content": (
+                    chunk["content"]
+                    if chunk.get("content") is not None
+                    else chunk.get("text", "")
+                ),
+                "embedding": chunk.get("embedding", []),
+            }
+            for chunk in chunks
+        ]
         response = await self._client.post(
             "/api/v1/ai-tools/chunks/upsert",
-            json={"chunks": chunks},
+            json={"document_id": document_id, "chunks": normalized},
         )
         # Lever des exceptions personnalisées selon le code statut
         if response.status_code in (401, 403):
@@ -107,30 +118,61 @@ class BackendClient:
     # ── Utilitaires de parsing ────────────────────────────────────────────
 
     @staticmethod
-    def parse_hits(response_data: Dict[str, Any]) -> List[Dict[str, Any]]:
-        """Parser la réponse /rag/search en liste de dicts {document_id, application_id, filename, section, text}.
+    def parse_hits(response_data: Any) -> List[Dict[str, Any]]:
+        """Parser la réponse /rag/search en liste de dicts
+        {document_id, application_id, filename, section, page, text}.
 
-        TODO : adapter selon le format JSON réel renvoyé par le Backend.
+        Le Backend réel renvoie une liste de RagHit ; les enveloppes
+        {"hits": [...]} / {"results": [...]} restent acceptées.
         """
-        if not isinstance(response_data, dict):
-            raise BackendUnavailable("Réponse RAG invalide : objet JSON attendu")
-        if "hits" in response_data:
-            hits = response_data["hits"]
-        elif "results" in response_data:
-            hits = response_data["results"]
+        backend_list = isinstance(response_data, list)
+        if backend_list:
+            hits = response_data
+        elif isinstance(response_data, dict):
+            if "hits" in response_data:
+                hits = response_data["hits"]
+            elif "results" in response_data:
+                hits = response_data["results"]
+            else:
+                raise BackendUnavailable("Réponse RAG invalide : champ hits absent")
+            if not isinstance(hits, list):
+                raise BackendUnavailable("Réponse RAG invalide : liste de résultats attendue")
         else:
-            raise BackendUnavailable("Réponse RAG invalide : champ hits absent")
-        if not isinstance(hits, list):
-            raise BackendUnavailable("Réponse RAG invalide : liste de résultats attendue")
+            raise BackendUnavailable("Réponse RAG invalide : objet JSON attendu")
         parsed: List[Dict[str, Any]] = []
         for hit in hits:
             if not isinstance(hit, dict):
                 raise BackendUnavailable("Réponse RAG invalide : résultat non structuré")
-            for field in ("document_id", "filename", "section", "text"):
-                if not isinstance(hit.get(field), str) or not hit[field].strip():
+            if backend_list:
+                document_id = hit.get("document_id")
+                if not isinstance(document_id, str) or not document_id.strip():
                     raise BackendUnavailable(
-                        f"Réponse RAG invalide : champ {field} absent ou vide"
+                        "Réponse RAG invalide : champ document_id absent ou vide"
                     )
+                content = hit.get("content")
+                if not isinstance(content, str) or not content.strip():
+                    raise BackendUnavailable(
+                        "Réponse RAG invalide : champ content absent ou vide"
+                    )
+                section = hit.get("section")
+                if section is not None and not isinstance(section, str):
+                    raise BackendUnavailable(
+                        "Réponse RAG invalide : section doit être du texte ou null"
+                    )
+                filename = hit.get("filename")
+                if not isinstance(filename, str) or not filename.strip():
+                    filename = document_id
+                text = content
+            else:
+                for field in ("document_id", "filename", "section", "text"):
+                    if not isinstance(hit.get(field), str) or not hit[field].strip():
+                        raise BackendUnavailable(
+                            f"Réponse RAG invalide : champ {field} absent ou vide"
+                        )
+                document_id = hit["document_id"]
+                filename = hit["filename"]
+                section = hit["section"]
+                text = hit["text"]
             application_id = hit.get("application_id")
             if application_id is not None and not isinstance(application_id, str):
                 raise BackendUnavailable("Réponse RAG invalide : application_id doit être du texte")
@@ -139,12 +181,12 @@ class BackendClient:
                 raise BackendUnavailable("Réponse RAG invalide : page doit être un entier ou null")
             parsed.append(
                 {
-                    "document_id": hit["document_id"],
+                    "document_id": document_id,
                     "application_id": application_id,
-                    "filename": hit["filename"],
-                    "section": hit["section"],
+                    "filename": filename,
+                    "section": section.strip() if isinstance(section, str) and section.strip() else "UNKNOWN",
                     "page": page,
-                    "text": hit["text"],
+                    "text": text,
                 }
             )
         return parsed

@@ -1,0 +1,13 @@
+meta {
+  name: Get Interview
+  type: http
+  seq: 61
+}
+
+get {
+  url: {{baseUrl}}/api/v1/interviews/{{interviewId}}
+  body: none
+  auth:bearer {
+    token: {{accessToken}}
+  }
+}

@@ -1,116 +1,117 @@
-// Public magic-link endpoints (no JWT, no AI widget ever exposed)
-import { ApiError, publicApi, USE_MOCKS } from "./client";
-import { delay, mockDb, pushNotif } from "./mockStore";
-import type { CandidateInterviewOut, CandidateSpaceOut, Id } from "./types";
+import { api, ApiError, USE_MOCKS } from "./client";
+import type { ApplicationStatus, InterviewStatus, InterviewType } from "./enums";
+import type { Id, InterviewSlot } from "./types";
 
-function mapCandidateStatus(status: string): CandidateSpaceOut["applications"][number]["status"] {
-  if (status === "RECEIVED") return "RECEIVED";
-  if (status === "REJECTED" || status === "FINAL_NOT_SELECTED") return "NOT_RETAINED";
-  if (status === "FINAL_SELECTED") return "SELECTED";
-  return "IN_PROGRESS";
+export interface CandidateApplicationView {
+  application_id: Id;
+  offer_title: string;
+  status: ApplicationStatus;
+  interview?: {
+    id: Id;
+    interview_type: InterviewType;
+    status: InterviewStatus;
+    confirmed_slot: InterviewSlot | null;
+    proposed_slots: InterviewSlot[];
+    location_or_link: string | null;
+    instructions: string | null;
+    is_rescheduled: boolean;
+  } | null;
 }
 
-export async function getCandidateSpace(token: string): Promise<CandidateSpaceOut> {
-  if (USE_MOCKS) {
-    await delay(200);
-    if (token === "demo-purged" || token === "expired") {
-      throw new ApiError(410, "Ce lien a expiré ou la candidature a été purgée (rétention 1 an dépassée).", "RESOURCE_PURGED");
-    }
-    const primaryAppId = mockDb.candidateMagicMap[token] ?? (token === "demo-sarah" ? "app-sarah-1" : null);
-    if (!primaryAppId) {
-      throw new ApiError(404, "Lien de suivi invalide ou expiré.");
-    }
-    const primary = mockDb.applications.find((a) => a.id === primaryAppId);
-    if (!primary || primary.is_purged) {
-      throw new ApiError(410, "Cette candidature a expiré (rétention 1 an dépassée).", "RESOURCE_PURGED");
-    }
-    // In mock mode we also demonstrate multi-offer Sarah (PRD F21)
-    const related = mockDb.applications.filter(
-      (a) => a.candidate.email === primary.candidate.email && !a.is_purged
-    );
-    return {
-      full_name: primary.candidate.full_name,
-      applications: related.map((app) => ({
-        application_id: app.id,
-        offer_title: app.offer_title ?? "Offre Doxa",
-        status: mapCandidateStatus(app.status),
-        interviews: mockDb.interviews
-          .filter((iv) => iv.application_id === app.id && iv.status !== "RESCHEDULED")
-          .map((iv) => ({
-            id: iv.id,
-            interview_type: iv.interview_type,
-            location_or_link: iv.location_or_link,
-            candidate_instructions: iv.candidate_instructions,
-            status: iv.status,
-            start_at: iv.start_at,
-            end_at: iv.end_at,
-            proposed_slots: iv.proposed_slots,
-            replaces_previous: Boolean(iv.rescheduled_from_id),
-          })),
-        documents: mockDb.documents.filter((d) => d.application_id === app.id && !d.is_purged),
-      })),
-    };
-  }
-  return publicApi.get(`/candidate/magic/${token}`);
+export interface CandidateMagicSpace {
+  candidate_name: string;
+  candidate_email: string;
+  applications: CandidateApplicationView[];
 }
 
-export async function selectCandidateSlot(
-  token: string,
-  interview_id: Id,
-  slot_id: string
-): Promise<CandidateInterviewOut> {
-  if (USE_MOCKS) {
-    await delay(240);
-    if (mockDb.takenSlots.includes(slot_id)) {
-      mockDb.takenSlots = mockDb.takenSlots.filter((s) => s !== slot_id);
-      throw new ApiError(409, "Ce créneau vient d'être réservé — choisissez-en un autre.", "SLOT_UNAVAILABLE");
-    }
-    const iv = mockDb.interviews.find((i) => i.id === interview_id);
-    if (!iv) throw new ApiError(404, "Entretien introuvable");
-    const slot = iv.proposed_slots.find((s) => s.slot_id === slot_id);
-    if (!slot) throw new ApiError(404, "Créneau introuvable");
-    iv.start_at = slot.start_at;
-    iv.end_at = slot.end_at;
-    iv.status = "CONFIRMED";
-    const app = mockDb.applications.find((a) => a.id === iv.application_id);
-    if (app) app.status = "INTERVIEW_SCHEDULED";
-    pushNotif("INTERVIEW_CONFIRMED", "Créneau confirmé par le candidat", `${iv.candidate_name} a confirmé son entretien.`, "interview", iv.id);
-    return {
-      id: iv.id,
-      interview_type: iv.interview_type,
-      location_or_link: iv.location_or_link,
-      candidate_instructions: iv.candidate_instructions,
-      status: iv.status,
-      start_at: iv.start_at,
-      end_at: iv.end_at,
-      proposed_slots: iv.proposed_slots,
-    };
+let mockCandidateStore: CandidateMagicSpace = {
+  candidate_name: "Sarah Boudiaf",
+  candidate_email: "sarah.b@mail.dz",
+  applications: [
+    {
+      application_id: "app-1",
+      offer_title: "Analyste Données Bancaires",
+      status: "INTERVIEW_SCHEDULED",
+      interview: {
+        id: "int-1",
+        interview_type: "TECHNICAL",
+        status: "RESCHEDULED",
+        confirmed_slot: null,
+        proposed_slots: [
+          { slot_id: "s1", start_at: "2026-12-24T09:00:00Z", end_at: "2026-12-24T10:00:00Z" },
+          { slot_id: "s2", start_at: "2026-12-24T14:30:00Z", end_at: "2026-12-24T15:30:00Z" },
+          { slot_id: "s3", start_at: "2026-12-25T09:30:00Z", end_at: "2026-12-25T10:30:00Z" },
+        ],
+        location_or_link: "Visio Google Meet (lien envoyé après confirmation)",
+        instructions: "Préparez une courte présentation de votre dernier projet Power BI.",
+        is_rescheduled: true,
+      },
+    },
+    {
+      application_id: "app-sarah-2",
+      offer_title: "Chargé de Reporting Financier",
+      status: "RECEIVED",
+      interview: null,
+    },
+  ],
+};
+
+export async function getCandidateMagicSpace(token: string): Promise<CandidateMagicSpace> {
+  if (token === "expired") {
+    throw new ApiError(410, "Lien expiré ou candidature purgée (rétention 1 an).");
   }
-  return publicApi.post(`/candidate/magic/${token}/select-slot`, { interview_id, slot_id });
+  if (USE_MOCKS || token === "demo-token") {
+    return mockCandidateStore;
+  }
+  return api.get<CandidateMagicSpace>(`/candidate/magic/${token}`);
+}
+
+export async function selectCandidateSlot(token: string, slotId: Id): Promise<void> {
+  if (USE_MOCKS || token === "demo-token") {
+    const first = mockCandidateStore.applications[0];
+    const chosen = first.interview?.proposed_slots.find((s) => s.slot_id === slotId) ?? null;
+    if (first.interview && chosen) {
+      mockCandidateStore = {
+        ...mockCandidateStore,
+        applications: mockCandidateStore.applications.map((app, idx) =>
+          idx === 0 && app.interview
+            ? {
+                ...app,
+                interview: {
+                  ...app.interview,
+                  status: "CONFIRMED",
+                  confirmed_slot: chosen,
+                  proposed_slots: [],
+                },
+              }
+            : app,
+        ),
+      };
+    }
+    return;
+  }
+  await api.post(`/candidate/magic/${token}/select-slot`, { slot_id: slotId });
 }
 
 export async function requestCandidateReschedule(
   token: string,
-  interview_id: Id,
-  constraint_text: string
-): Promise<CandidateInterviewOut> {
-  if (USE_MOCKS) {
-    await delay(220);
-    const iv = mockDb.interviews.find((i) => i.id === interview_id);
-    if (!iv) throw new ApiError(404, "Entretien introuvable");
-    iv.status = "RESCHEDULE_REQUESTED";
-    iv.candidate_constraint_text = constraint_text;
-    pushNotif("RESCHEDULE_REQUESTED", "Report demandé par le candidat", `${iv.candidate_name} : ${constraint_text}`, "interview", iv.id);
-    return {
-      id: iv.id,
-      interview_type: iv.interview_type,
-      location_or_link: iv.location_or_link,
-      candidate_instructions: iv.candidate_instructions,
-      status: iv.status,
-      start_at: iv.start_at,
-      end_at: iv.end_at,
-      proposed_slots: iv.proposed_slots,
+  constraintText: string,
+): Promise<void> {
+  if (USE_MOCKS || token === "demo-token") {
+    mockCandidateStore = {
+      ...mockCandidateStore,
+      applications: mockCandidateStore.applications.map((app, idx) =>
+        idx === 0 && app.interview
+          ? {
+              ...app,
+              interview: { ...app.interview, status: "RESCHEDULE_REQUESTED" },
+            }
+          : app,
+      ),
     };
+    return;
   }
-  return publicApi.post(`/candidate/magic/${token}/request-reschedule`, { interview_id, constraint_text });
+  await api.post(`/candidate/magic/${token}/request-reschedule`, {
+    constraint_text: constraintText,
+  });
 }

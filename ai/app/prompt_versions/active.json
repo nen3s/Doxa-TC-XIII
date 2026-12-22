@@ -2,7 +2,7 @@
   "divergence_summary": "v1",
   "need_offer": "v1",
   "need_request": "v1",
-  "orchestrator": "v1",
+  "orchestrator": "v2",
   "rag_query_rewrite": "v1",
   "scheduling_slot_filter": "v1",
   "questions": "v1",

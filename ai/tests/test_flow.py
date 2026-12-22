@@ -143,6 +143,35 @@ def test_grill_me_skill_is_scoped_to_session(monkeypatch):
     )
     assert seen[-1] == (None, ["Mon idée de recrutement", "Une autre demande"])
 
+def test_pending_action_persists_across_restart(monkeypatch):
+    action_id = propose()["proposed_action"]["action_id"]
+    persisted = scheduling._store.load()
+    assert action_id in persisted
+
+    scheduling.PENDING.clear()
+    scheduling.PENDING.update(persisted)
+
+    async def fake_generate(user, interview_id):
+        return []
+
+    monkeypatch.setattr("app.agents.questions.generate", fake_generate)
+    response = client.post(
+        f"/ai/actions/{action_id}/confirm",
+        headers=auth("INTERNAL_EVAL"),
+    )
+    assert response.status_code == 200
+    assert backend.commits == [action_id]
+    assert action_id not in scheduling._store.load()
+
+
+def test_expired_pending_action_is_ignored():
+    action_id = propose()["proposed_action"]["action_id"]
+    scheduling.PENDING[action_id]["expires_at"] = 0
+    scheduling._store.save(scheduling.PENDING)
+    assert action_id not in scheduling._store.load()
+    scheduling.PENDING.pop(action_id, None)
+
+
 def test_agent_a_routes_are_mounted():
     paths = app.openapi()["paths"]
     assert "/ai/draft-request" in paths

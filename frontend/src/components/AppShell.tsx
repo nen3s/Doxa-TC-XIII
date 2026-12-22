@@ -1,290 +1,319 @@
 import { useState, type ReactNode } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
 import {
   Bell,
-  ChevronRight,
+  Briefcase,
+  Calendar,
+  CheckCircle2,
+  ClipboardCheck,
+  FileText,
+  Grid,
+  LayoutGrid,
   LogOut,
   Menu,
+  PlusCircle,
+  Search,
+  ShieldCheck,
   Sparkles,
   UserCheck,
   X,
-  type LucideIcon,
 } from "lucide-react";
-import { DEMO_MODE } from "@/api/client";
-import { ROLE_LABELS, ROLE_SHORT_LABELS, type Role } from "@/api/enums";
-import { getRoleHome, useAuth } from "@/auth";
-import { useNotifications } from "@/hooks";
-import { useAiDrawer } from "@/features/ai-assistant/AiDrawerContext";
+import { useLocation, useNavigate } from "react-router-dom";
+import type { Role } from "@/api/enums";
+import { useAuth } from "@/auth/AuthContext";
+import { Button } from "@/components/ui/button";
+import { AiAssistantDrawer } from "@/features/ai-assistant";
+import { useNotifications } from "@/hooks/useNotifications";
 import { cn } from "@/lib/utils";
-import { DoxaMark, TopoPattern } from "./DoxaLogo";
-import { formatDateTimeFr } from "./LayoutBits";
+import { DoxaLogo, TopographicLines } from "./DoxaBrand";
+import { ROLE_LABELS } from "./StatusBadge";
 
-export interface NavItem {
-  to: string;
+export interface ShellNavItem {
+  key: string;
   label: string;
-  icon: LucideIcon;
-  end?: boolean;
-  badge?: number;
+  icon: typeof LayoutGrid;
 }
 
-const DEMO_ROLES: Array<Exclude<Role, "CANDIDATE">> = [
-  "MANAGER",
-  "DRH",
-  "RECRUITER",
-  "INTERNAL_EVALUATOR",
-  "OPERATIONAL_EVALUATOR",
-];
+const NAV_BY_ROLE: Record<Exclude<Role, "CANDIDATE">, ShellNavItem[]> = {
+  MANAGER: [
+    { key: "dashboard", label: "Mes demandes", icon: LayoutGrid },
+    { key: "form", label: "Exprimer un besoin", icon: PlusCircle },
+    { key: "validation", label: "Validation finale", icon: CheckCircle2 },
+  ],
+  DRH: [
+    { key: "dashboard", label: "Tableau de bord", icon: LayoutGrid },
+    { key: "requests", label: "Examen des demandes", icon: FileText },
+    { key: "strategies", label: "Validation stratégies", icon: CheckCircle2 },
+    { key: "decisions", label: "Centre de décision", icon: ShieldCheck },
+    { key: "audit", label: "Journal d'audit", icon: Search },
+  ],
+  RECRUITER: [
+    { key: "portfolio", label: "Portefeuille d'offres", icon: Briefcase },
+    { key: "detail", label: "Fiche & Stratégie", icon: FileText },
+    { key: "screening", label: "Présélection & RAG", icon: Search },
+    { key: "synthesis", label: "Synthèse DRH", icon: ClipboardCheck },
+  ],
+  INTERNAL_EVALUATOR: [
+    { key: "calendar", label: "Calendrier entretiens", icon: Calendar },
+    { key: "matrix", label: "Matrice compétences", icon: Grid },
+    { key: "complements", label: "Compléments demandés", icon: FileText },
+  ],
+  OPERATIONAL_EVALUATOR: [
+    { key: "agenda", label: "Mes entretiens", icon: Calendar },
+    { key: "dossier", label: "Dossier d'évaluation", icon: ClipboardCheck },
+  ],
+};
 
-function initials(name: string) {
-  return name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase())
-    .join("");
+interface AppShellProps {
+  title: string;
+  breadcrumbSection?: string;
+  activeNavKey?: string;
+  onNavSelect?: (key: string) => void;
+  children: ReactNode;
+  onOpenAi?: () => void;
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  return name.slice(0, 2).toUpperCase();
 }
 
 export function AppShell({
-  spaceLabel,
-  currentLabel,
-  navItems,
+  title,
+  breadcrumbSection,
+  activeNavKey,
+  onNavSelect,
   children,
-}: {
-  spaceLabel: string;
-  currentLabel: string;
-  navItems: NavItem[];
-  children: ReactNode;
-}) {
-  const { user, logout, switchDemoRole } = useAuth();
+  onOpenAi,
+}: AppShellProps) {
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const location = useLocation();
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const { items: notifications, unreadCount, markRead } = useNotifications(Boolean(user));
-  const { toggle: toggleAi } = useAiDrawer();
+  const [aiOpen, setAiOpen] = useState(false);
+  const { notifications, unreadCount, markRead } = useNotifications(
+    Boolean(user && user.role !== "CANDIDATE"),
+  );
 
-  if (!user) return null;
+  if (!user || user.role === "CANDIDATE") {
+    return <>{children}</>;
+  }
+
+  const navItems = NAV_BY_ROLE[user.role] ?? [];
+  const currentKey = activeNavKey ?? navItems[0]?.key;
+  const currentNavLabel = navItems.find((i) => i.key === currentKey)?.label ?? title;
+  const spaceName = breadcrumbSection ?? title;
+
+  function handleLogout() {
+    logout();
+    navigate("/login", { replace: true });
+  }
+
+  function handleNavClick(key: string) {
+    if (onNavSelect) {
+      onNavSelect(key);
+    } else {
+      navigate(`${location.pathname}?tab=${key}`);
+    }
+    setMobileNavOpen(false);
+  }
 
   const sidebarContent = (
-    <div className="doxa-sidebar-bg relative flex h-full w-[256px] flex-col overflow-hidden border-r border-dashed border-[#b7d4e6]/25 text-white">
-      <TopoPattern className="absolute bottom-14 left-0 h-40 w-full opacity-25" />
+    <div className="relative flex h-full flex-col justify-between overflow-hidden bg-[#0d2b45] text-white">
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          backgroundImage:
+            "radial-gradient(circle at 100% 100%, rgba(30, 90, 110, 0.45) 0%, rgba(30, 90, 110, 0) 65%)",
+        }}
+      />
+      <TopographicLines className="absolute right-0 bottom-16 left-0 h-28 w-full opacity-60" />
 
-      <div className="relative z-10 flex items-center justify-between border-b border-white/10 px-6 py-6">
-        <div className="flex items-center gap-2.5">
-          <DoxaMark />
-          <span className="text-base font-semibold lowercase tracking-[-0.4px]">doxa</span>
+      <div className="relative z-10 flex flex-1 flex-col">
+        {/* Brand header */}
+        <div className="border-b border-white/10 px-6 py-5">
+          <DoxaLogo showInternalBadge />
         </div>
-        <span className="rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.5px] text-[#b7d4e6]">
-          interne
-        </span>
+
+        {/* Navigation */}
+        <nav className="flex-1 space-y-1 p-4">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = item.key === currentKey;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => handleNavClick(item.key)}
+                className={cn(
+                  "flex w-full items-center gap-2.5 rounded-lg px-3.5 py-2.5 text-left text-sm font-medium transition-colors",
+                  active
+                    ? "bg-[#1e5a6e] text-white shadow-xs"
+                    : "text-white/85 hover:bg-white/10 hover:text-white",
+                )}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="truncate">{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
       </div>
 
-      <nav className="relative z-10 flex flex-1 flex-col gap-1 p-4">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          return (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              onClick={() => setSidebarOpen(false)}
-              className={({ isActive }) =>
-                cn(
-                  "flex items-center justify-between gap-2 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors",
-                  isActive
-                    ? "bg-[#1e5a6e] text-white shadow-xs"
-                    : "text-white/80 hover:bg-white/10 hover:text-white"
-                )
-              }
-            >
-              <span className="flex items-center gap-2.5">
-                <Icon className="size-4 shrink-0" />
-                {item.label}
-              </span>
-              {typeof item.badge === "number" && item.badge > 0 && (
-                <span className="rounded-full bg-[#f59e0b] px-1.5 py-0.5 text-[10px] font-bold text-[#0d2b45]">
-                  {item.badge}
-                </span>
-              )}
-            </NavLink>
-          );
-        })}
-      </nav>
-
+      {/* Footer user card */}
       <div className="relative z-10 border-t border-white/10 p-4">
-        {DEMO_MODE && (
-          <div className="mb-3 rounded-xl border border-white/10 bg-white/5 p-2.5">
-            <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.8px] text-[#b7d4e6]">
-              Changer de rôle (démo)
-            </p>
-            <select
-              aria-label="Changer de rôle démo"
-              value={user.role}
-              onChange={(e) => {
-                const role = e.target.value as Exclude<Role, "CANDIDATE">;
-                switchDemoRole(role);
-                navigate(getRoleHome(role));
-              }}
-              className="w-full rounded-lg border border-white/15 bg-[#0d2b45] px-2 py-1.5 text-xs text-white outline-none focus:border-[#6ba7a0]"
-            >
-              {DEMO_ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {ROLE_SHORT_LABELS[r]}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
         <div className="flex items-center justify-between gap-2 px-1 py-1">
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#6ba7a0] text-xs font-semibold text-[#0d2b45]">
-              {initials(user.full_name)}
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#6ba7a0] text-xs font-semibold text-[#0d2b45]">
+              {getInitials(user.full_name)}
             </div>
             <div className="min-w-0">
-              <p className="truncate text-sm font-medium text-white">{user.full_name}</p>
-              <p className="truncate text-xs text-[#b7d4e6]">{user.title ?? ROLE_SHORT_LABELS[user.role]}</p>
+              <p className="truncate text-xs font-medium text-white">{user.full_name}</p>
+              <p className="truncate text-[11px] text-[#b7d4e6]/80">
+                {user.department ?? ROLE_LABELS[user.role]}
+              </p>
             </div>
           </div>
           <button
             type="button"
-            onClick={() => {
-              logout();
-              navigate("/login");
-            }}
-            className="rounded-lg p-1.5 text-[#b7d4e6] hover:bg-white/10 hover:text-white"
-            title="Se déconnecter"
-            aria-label="Se déconnecter"
+            onClick={handleLogout}
+            title="Déconnexion"
+            className="rounded-md p-1.5 text-[#b7d4e6]/80 hover:bg-white/10 hover:text-white"
           >
-            <LogOut className="size-4" />
+            <LogOut className="h-4 w-4" />
           </button>
         </div>
-
-        <div className="mt-2.5 flex items-center gap-1.5 px-1">
-          <span className="h-px w-4 bg-[#b7d4e6]/50" />
-          <span className="text-[10px] uppercase tracking-[1px] text-[#b7d4e6]/70">
-            Doxa / Pilotage
-          </span>
-        </div>
+        <p className="mt-2 px-1 text-[10px] tracking-widest text-[#b7d4e6]/60 uppercase">
+          — DOXA / PILOTAGE
+        </p>
       </div>
     </div>
   );
 
   return (
-    <div className="flex min-h-screen bg-[#f7f9fb]">
+    <div className="flex min-h-screen bg-[#f7f9fb] text-[#0d2b45]">
       {/* Desktop sidebar */}
-      <aside className="sticky top-0 hidden h-screen shrink-0 lg:block">{sidebarContent}</aside>
+      <aside className="hidden w-64 shrink-0 border-r border-dashed border-[#b7d4e6]/25 md:block">
+        {sidebarContent}
+      </aside>
 
-      {/* Mobile drawer sidebar */}
-      {sidebarOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="fixed inset-0 bg-[#0d2b45]/50" onClick={() => setSidebarOpen(false)} />
-          <div className="relative z-10 h-full">
-            {sidebarContent}
+      {/* Mobile sidebar */}
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-40 flex md:hidden">
+          <div className="fixed inset-0 bg-black/45" onClick={() => setMobileNavOpen(false)} />
+          <aside className="relative z-50 w-64">
             <button
               type="button"
-              onClick={() => setSidebarOpen(false)}
-              className="absolute right-2 top-2 rounded-lg bg-white/10 p-1.5 text-white"
+              onClick={() => setMobileNavOpen(false)}
+              className="absolute top-4 right-3 z-20 rounded-md p-1 text-white/80 hover:text-white"
               aria-label="Fermer le menu"
             >
-              <X className="size-4" />
+              <X className="h-5 w-5" />
             </button>
-          </div>
+            {sidebarContent}
+          </aside>
         </div>
       )}
 
-      {/* Main content */}
+      {/* Main area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-[#e2e8f0]/80 bg-white/95 px-4 py-3.5 backdrop-blur-sm sm:px-6">
-          <div className="flex min-w-0 items-center gap-2">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-[#e2e8f0] bg-white px-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
-              onClick={() => setSidebarOpen(true)}
-              className="rounded-lg p-1.5 text-[#0d2b45] hover:bg-slate-100 lg:hidden"
-              aria-label="Ouvrir le menu"
+              onClick={() => setMobileNavOpen(true)}
+              className="rounded-md p-1.5 text-[#5b6b7a] hover:bg-[#eef3f7] md:hidden"
+              aria-label="Menu"
             >
-              <Menu className="size-5" />
+              <Menu className="h-5 w-5" />
             </button>
-            <nav className="flex min-w-0 items-center gap-1.5 text-xs font-medium" aria-label="Fil d'Ariane">
-              <span className="truncate text-[#5b6b7a]">{spaceLabel}</span>
-              <ChevronRight className="size-3.5 shrink-0 text-[#94a3b8]" />
-              <span className="truncate text-[#0d2b45]">{currentLabel}</span>
-            </nav>
+            <div className="flex items-center gap-2 truncate text-xs sm:text-sm">
+              <span className="text-[#5b6b7a]">{spaceName}</span>
+              <span className="text-[#94a3b8]">&gt;</span>
+              <span className="truncate font-semibold text-[#0d2b45]">{currentNavLabel}</span>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3">
-            <span className="hidden items-center gap-1.5 rounded-full bg-[#b7d4e6]/40 px-2.5 py-1 text-xs font-medium text-[#0d2b45] sm:inline-flex">
-              <UserCheck className="size-3.5 text-[#1e5a6e]" />
+          <div className="flex items-center gap-2.5">
+            <div className="hidden items-center gap-1.5 rounded-full border border-[#e2e8f0] bg-[#f7f9fb] px-3 py-1 text-xs font-medium text-[#0d2b45] sm:inline-flex">
+              <UserCheck className="h-3.5 w-3.5 text-[#1e5a6e]" />
               {ROLE_LABELS[user.role]}
-            </span>
+            </div>
 
-            {/* Notifications popover */}
+            {/* Notifications */}
             <div className="relative">
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => setNotifOpen((o) => !o)}
-                className="relative flex size-9 items-center justify-center rounded-lg text-[#0d2b45] hover:bg-slate-100"
-                aria-label={`Notifications (${unreadCount} non lues)`}
+                className="relative border-[#e2e8f0] bg-white text-[#0d2b45]"
+                aria-label="Notifications"
               >
-                <Bell className="size-[18px]" />
+                <Bell className="h-4 w-4" />
                 {unreadCount > 0 && (
-                  <span className="absolute right-1.5 top-1.5 flex size-2.5 rounded-full bg-[#f59e0b] ring-2 ring-white" />
+                  <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-white">
+                    {unreadCount}
+                  </span>
                 )}
-              </button>
+              </Button>
+
               {notifOpen && (
-                <>
-                  <div className="fixed inset-0 z-10" onClick={() => setNotifOpen(false)} />
-                  <div className="animate-doxa-in absolute right-0 z-20 mt-2 w-80 overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white shadow-xl">
-                    <div className="flex items-center justify-between border-b border-[#e2e8f0] px-4 py-3">
-                      <span className="text-sm font-semibold text-[#0d2b45]">Notifications</span>
-                      <span className="rounded-full bg-[#e6f0f5] px-2 py-0.5 text-[11px] font-medium text-[#1e5a6e]">
-                        {unreadCount} non lue(s)
-                      </span>
-                    </div>
-                    <div className="max-h-80 divide-y divide-slate-100 overflow-y-auto">
-                      {notifications.length === 0 ? (
-                        <p className="p-4 text-center text-xs text-[#5b6b7a]">Aucune notification.</p>
-                      ) : (
-                        notifications.slice(0, 8).map((n) => (
-                          <button
-                            key={n.id}
-                            type="button"
-                            onClick={() => markRead(n.id)}
-                            className={cn(
-                              "flex w-full flex-col gap-0.5 px-4 py-3 text-left transition-colors hover:bg-slate-50",
-                              !n.is_read && "bg-[#f7f9fb]"
-                            )}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-semibold text-[#0d2b45]">{n.title}</span>
-                              {!n.is_read && <span className="size-2 shrink-0 rounded-full bg-[#f59e0b]" />}
-                            </div>
-                            <p className="text-xs leading-relaxed text-[#5b6b7a]">{n.body}</p>
-                            <span className="text-[10px] text-slate-400">{formatDateTimeFr(n.created_at)}</span>
-                          </button>
-                        ))
-                      )}
-                    </div>
+                <div className="absolute right-0 z-30 mt-2 w-80 rounded-2xl border border-[#e2e8f0] bg-white p-3 shadow-lg">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#0d2b45]">Notifications</span>
+                    <button
+                      type="button"
+                      onClick={() => setNotifOpen(false)}
+                      className="text-xs text-[#5b6b7a] hover:text-[#0d2b45]"
+                    >
+                      Fermer
+                    </button>
                   </div>
-                </>
+                  {notifications.length === 0 ? (
+                    <p className="py-4 text-center text-xs text-[#5b6b7a]">
+                      Aucune notification.
+                    </p>
+                  ) : (
+                    <ul className="max-h-72 space-y-2 overflow-y-auto">
+                      {notifications.map((n) => (
+                        <li
+                          key={n.id}
+                          onClick={() => !n.is_read && markRead(n.id)}
+                          className={cn(
+                            "cursor-pointer rounded-xl border p-2.5 text-xs transition-colors",
+                            n.is_read
+                              ? "border-[#e2e8f0] bg-white text-[#5b6b7a]"
+                              : "border-[#1e5a6e]/25 bg-[#eef3f7] text-[#0d2b45]",
+                          )}
+                        >
+                          <p className="font-semibold">{n.title}</p>
+                          <p className="mt-0.5 text-[11px]">{n.body}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               )}
             </div>
 
-            {/* AI Assistant button (internal roles only — Candidate never renders AppShell) */}
-            <button
+            <Button
               type="button"
-              onClick={toggleAi}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#1e5a6e] px-3.5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-[#17495a]"
+              size="sm"
+              onClick={() => (onOpenAi ? onOpenAi() : setAiOpen(true))}
+              className="gap-1.5 rounded-lg bg-[#1e5a6e] text-white hover:bg-[#164656]"
             >
-              <Sparkles className="size-4" />
+              <Sparkles className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Assistant IA</span>
-            </button>
+            </Button>
           </div>
         </header>
 
-        <main className="mx-auto flex w-full max-w-[1280px] flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8">
-          {children}
-        </main>
+        <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
+
+      <AiAssistantDrawer open={aiOpen} onClose={() => setAiOpen(false)} role={user.role} />
     </div>
   );
 }

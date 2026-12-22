@@ -10,13 +10,13 @@ class Settings(BaseSettings):
         env_file=(
             ROOT / ".env",
             ROOT / "ai" / ".env",
-            ROOT / "ai" / "doxa-ai-b" / ".env",
         ),
         env_file_encoding="utf-8",
         extra="ignore",
     )
 
     backend_url: str = "http://localhost:8000"
+    cors_origins: list[str] = ["http://localhost:5173"]
     jwt_secret: str = ""
     jwt_algorithm: str = "HS256"
     ai_timeout_seconds: int = 20
@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     embedding_model: str = ""
     embedding_dim: int = 1536
     embedding_cache_path: Path = ROOT / "ai" / ".cache" / "embeddings.sqlite3"
+    hitl_state_path: Path = ROOT / "ai" / ".cache" / "hitl_actions.json"
+    hitl_action_ttl_seconds: int = 3600
 
 
 settings = Settings()

@@ -67,13 +67,15 @@ def test_chunks_upsert_success(client: BackendClient, sample_chunks: List[Dict[s
 
     import asyncio
 
-    result = asyncio.run(client.chunks_upsert(sample_chunks))
+    result = asyncio.run(client.chunks_upsert("doc-001", sample_chunks))
     assert result.status_code == 200
     client._client.post.assert_awaited_once()
-    # Vérifier que le corps contient "chunks"
     call_kwargs = client._client.post.call_args
     body = call_kwargs[1]["json"]
-    assert "chunks" in body
+    assert body["document_id"] == "doc-001"
+    assert len(body["chunks"]) == 2
+    assert body["chunks"][0]["content"] == sample_chunks[0]["text"]
+    assert set(body["chunks"][0]) == {"section", "page", "content", "embedding"}
 
 
 def test_chunks_upsert_403_forbidden(client: BackendClient, mocker):
@@ -96,7 +98,7 @@ def test_chunks_upsert_403_forbidden(client: BackendClient, mocker):
     import asyncio
 
     try:
-        asyncio.run(client.chunks_upsert([{"test": "data"}]))
+        asyncio.run(client.chunks_upsert("doc-001", [{"text": "data"}]))
         assert False, "Expected BackendForbidden"
     except BackendForbidden:
         pass
@@ -189,6 +191,47 @@ def test_parse_hits_basic():
     assert "Power BI" in result[0]["text"]
 
 
+def test_parse_hits_accepts_real_backend_rag_hit_list():
+    from ai.app.backend_client import BackendClient
+
+    data = [
+        {
+            "chunk_id": "chunk-1",
+            "document_id": "doc-1",
+            "application_id": "app-1",
+            "offer_id": "offer-1",
+            "section": None,
+            "page": 2,
+            "content": "Expérience Power BI en banque.",
+            "distance": 0.12,
+        }
+    ]
+
+    result = BackendClient.parse_hits(data)
+
+    assert result == [
+        {
+            "document_id": "doc-1",
+            "application_id": "app-1",
+            "filename": "doc-1",
+            "section": "UNKNOWN",
+            "page": 2,
+            "text": "Expérience Power BI en banque.",
+        }
+    ]
+
+
+def test_parse_hits_rejects_malformed_real_backend_hit():
+    from ai.app.backend_client import BackendClient
+
+    with pytest.raises(BackendUnavailable, match="content absent ou vide"):
+        BackendClient.parse_hits(
+            [{"chunk_id": "c1", "document_id": "doc-1", "content": "  "}]
+        )
+    with pytest.raises(BackendUnavailable, match="document_id absent ou vide"):
+        BackendClient.parse_hits([{"content": "texte"}])
+
+
 def test_parse_hits_empty():
     """parse_hits retourne une liste vide si pas de hits."""
     from ai.app.backend_client import BackendClient
@@ -206,12 +249,15 @@ def test_parse_hits_rejects_missing_citation_fields():
 
 
 def test_parse_hits_rejects_malformed_backend_payloads():
+    assert BackendClient.parse_hits([]) == []
     with pytest.raises(BackendUnavailable, match="objet JSON attendu"):
-        BackendClient.parse_hits([])
+        BackendClient.parse_hits("not-a-payload")
     with pytest.raises(BackendUnavailable, match="liste de résultats attendue"):
         BackendClient.parse_hits({"hits": {}})
     with pytest.raises(BackendUnavailable, match="résultat non structuré"):
         BackendClient.parse_hits({"hits": ["invalid"]})
+    with pytest.raises(BackendUnavailable, match="content absent ou vide"):
+        BackendClient.parse_hits([{"document_id": "doc-1", "content": ""}])
     with pytest.raises(BackendUnavailable, match="page doit être un entier"):
         BackendClient.parse_hits(
             {

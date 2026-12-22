@@ -1,89 +1,81 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-heading: var(--font-sans);
-  --font-sans: "Inter", "Geist Variable", ui-sans-serif, system-ui, sans-serif;
-
-  /* Doxa brand palette (Figma DNmJ23NJaFdCHmOg2NJkGW) */
-  --color-doxa-ocean: #0d2b45;
-  --color-doxa-ocean-soft: #14395a;
-  --color-doxa-teal: #1e5a6e;
-  --color-doxa-teal-hover: #17495a;
-  --color-doxa-mint: #6ba7a0;
-  --color-doxa-ice: #b7d4e6;
-  --color-doxa-canvas: #f7f9fb;
-  --color-doxa-muted-text: #5b6b7a;
-  --color-doxa-border: #e2e8f0;
-  --color-doxa-amber-bg: #fef3c7;
-  --color-doxa-amber-border: #f59e0b;
-  --color-doxa-amber-text: #92400e;
-
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
-  --color-foreground: var(--foreground);
-  --color-background: var(--background);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
+    --font-heading: 'Inter', system-ui, -apple-system, sans-serif;
+    --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar: var(--sidebar);
+    --color-chart-5: var(--chart-5);
+    --color-chart-4: var(--chart-4);
+    --color-chart-3: var(--chart-3);
+    --color-chart-2: var(--chart-2);
+    --color-chart-1: var(--chart-1);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
 }
 
 :root {
-  --background: #f7f9fb;
-  --foreground: #0d2b45;
-  --card: #ffffff;
-  --card-foreground: #0d2b45;
-  --popover: #ffffff;
-  --popover-foreground: #0d2b45;
-  --primary: #1e5a6e;
-  --primary-foreground: #ffffff;
-  --secondary: #eff4f8;
-  --secondary-foreground: #0d2b45;
-  --muted: #f1f5f9;
-  --muted-foreground: #5b6b7a;
-  --accent: #e6f0f5;
-  --accent-foreground: #0d2b45;
-  --destructive: #dc2626;
-  --border: #e2e8f0;
-  --input: #e2e8f0;
-  --ring: #1e5a6e;
-  --radius: 0.75rem;
-  --sidebar: #0d2b45;
-  --sidebar-foreground: #ffffff;
-  --sidebar-primary: #1e5a6e;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: rgba(255, 255, 255, 0.08);
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: rgba(255, 255, 255, 0.1);
-  --sidebar-ring: #6ba7a0;
+    /* Doxa Figma Design Tokens */
+    --background: #f7f9fb;
+    --foreground: #0d2b45;
+    --card: #ffffff;
+    --card-foreground: #0d2b45;
+    --popover: #ffffff;
+    --popover-foreground: #0d2b45;
+    --primary: #1e5a6e;
+    --primary-foreground: #ffffff;
+    --secondary: #eef3f7;
+    --secondary-foreground: #0d2b45;
+    --muted: #f1f5f8;
+    --muted-foreground: #5b6b7a;
+    --accent: #eef3f7;
+    --accent-foreground: #0d2b45;
+    --destructive: #dc2626;
+    --border: #e2e8f0;
+    --input: #e2e8f0;
+    --ring: #1e5a6e;
+    --radius: 0.625rem;
+    --sidebar: #0d2b45;
+    --sidebar-foreground: #ffffff;
+    --sidebar-primary: #1e5a6e;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #1e5a6e;
+    --sidebar-accent-foreground: #ffffff;
+    --sidebar-border: rgba(255, 255, 255, 0.1);
+    --sidebar-ring: #6ba7a0;
 }
 
 @layer base {
@@ -91,50 +83,9 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground antialiased;
-    font-family: "Inter", "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+    @apply bg-[#f7f9fb] text-[#0d2b45] antialiased;
   }
   html {
-    font-family: "Inter", "Geist Variable", ui-sans-serif, system-ui, sans-serif;
-  }
-}
-
-.doxa-sidebar-bg {
-  background-color: #0d2b45;
-  background-image: radial-gradient(
-    circle at 100% 100%,
-    rgba(30, 90, 110, 0.5) 0%,
-    rgba(30, 90, 110, 0) 65%
-  );
-}
-
-.doxa-card-shadow {
-  box-shadow: 0px 4px 24px -8px rgba(13, 43, 69, 0.08);
-}
-
-@keyframes doxa-fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.animate-doxa-in {
-  animation: doxa-fade-in 180ms ease-out both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .animate-doxa-in,
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+    @apply font-sans;
   }
 }
