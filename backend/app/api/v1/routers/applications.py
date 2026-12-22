@@ -3,10 +3,10 @@ from pathlib import Path
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Response
-from fastapi.responses import FileResponse
-from sqlalchemy import func, or_, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import APIRouter, Depends, Query, Response  # type: ignore[import-not-found]
+from fastapi.responses import FileResponse  # type: ignore[import-not-found]
+from sqlalchemy import func, or_, select  # type: ignore[import-not-found]
+from sqlalchemy.ext.asyncio import AsyncSession  # type: ignore[import-not-found]
 
 from app.core.config import get_settings
 from app.core.enums import ApplicationStatus, OfferStatus, Role

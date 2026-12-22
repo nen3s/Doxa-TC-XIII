@@ -3,10 +3,10 @@ import logging
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
-from sqlalchemy import and_, select
-from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import APIRouter, Depends, File, Form, UploadFile  # type: ignore[import-not-found]
+from sqlalchemy import and_, select  # type: ignore[import-not-found]
+from sqlalchemy.exc import SQLAlchemyError  # type: ignore[import-not-found]
+from sqlalchemy.ext.asyncio import AsyncSession  # type: ignore[import-not-found]
 
 from app.core.enums import ApplicationStatus, CalendarProvider, DocumentType, InterviewStatus, OfferStatus
 from app.core.errors import AppError, ErrorCode
