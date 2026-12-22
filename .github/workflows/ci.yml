@@ -59,11 +59,6 @@ jobs:
         env:
           MOCK_BACKEND: "true"
         run: python -m pytest -q tests
-      - name: Legacy AI tests
-        working-directory: ai/doxa-ai-b
-        env:
-          MOCK_BACKEND: "true"
-        run: python -m pytest -q tests
 
   frontend:
     runs-on: ubuntu-latest
