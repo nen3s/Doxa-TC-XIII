@@ -1,72 +1,151 @@
-# Doxa — Plateforme de recrutement intelligente (TC XIII · 30 h)
 
-Monorepo de l'équipe (8 personnes · 4 binômes : **UI/UX**, **Backend**, **Frontend**, **Agentic AI**) pour digitaliser et automatiser le processus de recrutement de Doxa (Training Camp XIII).
+<div align="center">
 
-## Documentation de référence
+# Doxa — Plateforme de recrutement intelligente
 
-### Guides explicatifs (état réel du dépôt)
+**Du besoin du manager à la décision finale : un seul dossier, traçable, assisté par l'IA.**
 
-| Document | Public | Contenu |
-|---|---|---|
-| [GUIDE_GLOBAL.md](docs/GUIDE_GLOBAL.md) | Tous | Vue d'ensemble : problème, acteurs, architecture, parcours, sécurité, limites, carte documentaire |
-| [GUIDE_BACKEND.md](docs/GUIDE_BACKEND.md) | Backend, intégrateurs | Modèle de données, règles métier, API, RBAC, scoring déterministe, Calendly, rétention |
-| [GUIDE_IA.md](docs/GUIDE_IA.md) | IA, Backend | Orchestrateur LangGraph, garde-fous, HITL persistant, RAG et preuves, prompts, configuration |
-| [GUIDE_FRONTEND.md](docs/GUIDE_FRONTEND.md) | Frontend, QA | Routes, authentification, couche API, mode démo, espaces, assistant IA, contrats à aligner |
+[![CI](https://github.com/nen3s/doxa-tc-xiii/actions/workflows/ci.yml/badge.svg)](https://github.com/nen3s/doxa-tc-xiii/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL_16-pgvector-4169E1?logo=postgresql&logoColor=white)
+![LangGraph](https://img.shields.io/badge/LangGraph-HITL-1C3C3C)
 
-### PRD et analyse d'origine
+Projet réalisé pour le Training Camp XIII
 
-| Document | Public | Contenu |
-|---|---|---|
-| [analyse_projet_doxa_tc13.md](docs/analyse_projet_doxa_tc13.md) | Tous | Analyse complète du CDC & Annexe, architecture globale, planning 30 h |
-| [PRD_UI_UX.md](docs/PRD_UI_UX.md) | `UX-A`, `UX-B` | Design System Figma, 6 espaces, emails + magic link, états limites, HITL |
-| [PRD_BACKEND.md](docs/PRD_BACKEND.md) | `BE-A`, `BE-B` | Modèle PostgreSQL/`pgvector`, RBAC, clôture recruteur, rétention 1 an, API v1 |
-| [PRD_FRONTEND.md](docs/PRD_FRONTEND.md) | `FE-A`, `FE-B` | React/TS modulaire, 5 espaces JWT + `/c/:token`, widget IA HITL |
-| [PRD_AGENTIC_AI.md](docs/PRD_AGENTIC_AI.md) | `AI-A`, `AI-B` | Orchestrateur LangGraph + 4 agents, RAG cité, HITL, 7 tests pièges |
+[Démarrage](#démarrage-rapide) · [Architecture](#architecture) · [Parcours](#le-parcours-en-9-étapes) · [Tests](#tests) · [Documentation](#documentation-de-référence)
 
-## Structure du monorepo
+</div>
 
-```text
-doxa-tc13/
-├── docker-compose.yml   # PostgreSQL (pgvector) + Mailpit (SMTP + Web UI)
-├── .env.example         # Variables d'environnement partagées
-├── docs/                # Guides explicatifs + analyse globale + 4 PRD
-├── backend/             # API FastAPI, migrations, RBAC, audit, emails, tools IA
-├── frontend/            # App React/TS/Vite (5 espaces internes + /c/:token)
-├── ai/                  # Microservice LangGraph (chat, RAG, HITL, planification)
-└── seed/                # Mapping & scripts d'import/indexation du dataset existant
+---
+
+## En bref
+
+Doxa digitalise un recrutement aujourd'hui dispersé entre emails et tableurs. Trois principes guident la plateforme :
+
+| Principe | Concrètement |
+|---|---|
+| **Le Backend est la source de vérité** | Règles métier, droits, scores et écritures sont gérés côté serveur. |
+| **L'IA propose, l'humain dispose** | Aucune écriture déclenchée par l'IA sans confirmation explicite (HITL). |
+| **Le score est déterministe** | Calculé par le Backend depuis la grille figée ; le LLM ne le touche jamais. |
+
+## Fonctionnalités
+
+- **Offres et grilles versionnées**, avec critères pondérés figés par la DRH
+- **Présélection motivée** des candidatures et journal d'audit
+- **Planification d'entretiens** et choix de créneau par le candidat via lien magique, sans compte
+- **Évaluation** sur grille figée, score officiel et détection des divergences
+- **Assistant IA** : recherche dans les CV avec citations, planification, questions d'entretien, brouillons, synthèse des désaccords
+- **RGPD / rétention** : conservation d'un an maximum, puis purge
+- **Calendly** en option, avec repli sur les disponibilités Doxa
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U([Navigateur]) --> F["Frontend<br/>React + Vite · :5173"]
+    F --> B["Backend<br/>FastAPI · :8000"]
+    F --> A["Service IA<br/>LangGraph · :8001"]
+    A -- "JWT de l'utilisateur" --> B
+    A --> L["Gateway LLM<br/>compatible OpenAI"]
+    B --> D[("PostgreSQL 16<br/>pgvector")]
+    B --> M["Mailpit<br/>:8025"]
 ```
 
-## Démarrage rapide (H0)
+Le service IA n'a ni base de données ni clé d'administration : il appelle le Backend avec le JWT de l'utilisateur et ne voit que ce que celui-ci peut déjà voir.
+
+## Le parcours en 9 étapes
+
+| # | Étape | Acteur |
+|---|---|---|
+| 1 | Expression du besoin | Manager |
+| 2 | Approbation, précisions ou refus | DRH |
+| 3 | Rédaction de l'offre versionnée | Recruteur |
+| 4 | Stratégie de sourcing | Recruteur → DRH |
+| 5 | Réception des CV | Recruteur |
+| 6 | Présélection motivée | Recruteur (avis du Manager) |
+| 7 | Planification des entretiens | Évaluateur interne |
+| 8 | Évaluation et synthèse | Évaluateurs, Manager, DRH |
+| 9 | Décision finale | DRH + Manager |
+
+### Les six espaces
+
+| Espace | Route |
+|---|---|
+| Manager | `/manager` |
+| DRH | `/drh` |
+| Recruteur | `/recruiter` |
+| Évaluateur interne | `/coordinator` |
+| Évaluateur opérationnel | `/evaluator` |
+| Candidat (sans compte) | `/c/:token` |
+
+## Démarrage rapide
+
+**Prérequis :** Docker avec Docker Compose.
 
 ```bash
+git clone https://github.com/nen3s/doxa-tc-xiii.git
+cd doxa-tc-xiii
 cp .env.example .env
 docker compose up -d --build
 ```
 
-Services locaux :
-- **PostgreSQL + `pgvector`** : `localhost:5432`
-- **Mailpit (UI emails live)** : `http://localhost:8025` (SMTP `localhost:1025`)
-- **Backend API** : `http://localhost:8000/docs`
-- **AI Service** : `http://localhost:8001/ai/health`
-- **Frontend** : `http://localhost:5173`
+Avant tout déploiement partagé, renseigner dans `.env` :
 
-Pour lancer uniquement l'infrastructure locale : `docker compose up -d postgres mailpit`,
-puis démarrer chaque service dans son dossier (`backend/`, `ai/`, `frontend/`).
+| Variable | Rôle |
+|---|---|
+| `JWT_SECRET` | Signature des sessions, identique Backend et IA (`openssl rand -hex 32`) |
+| `MAGIC_LINK_SECRET` | Signature des liens candidats, différent du précédent |
+| `LLM_API_KEY`, `LLM_MODEL` | Nécessaires à l'assistant IA |
+| `AWS_*`, `DOCUMENTS_BUCKET` | Stockage S3 privé pour l'upload de documents candidats (sinon `503`) |
+
+### Données de démonstration
+
+```bash
+docker compose exec -u root backend python -m app.scripts.seed
+docker compose cp backend:/app/seed_output.json backend/seed_output.json
+```
+
+`seed_output.json` (ignoré par Git) contient les comptes, le mot de passe de démo, les JWT et les liens candidats. Les vecteurs du seed sont factices : pour la recherche dans les CV, réindexer avec [`seed/reindex_backend.py`](seed/README.md).
+
+### Services locaux
+
+| Service | Adresse |
+|---|---|
+| Application | http://localhost:5173 |
+| API (Swagger) | http://localhost:8000/docs |
+| Santé du service IA | http://localhost:8001/ai/health |
+| Emails (Mailpit) | http://localhost:8025 |
+| PostgreSQL | `localhost:5432` |
+
+Pour développer service par service : `docker compose up -d postgres mailpit`, puis suivre le README de [`backend/`](backend/README.md), [`ai/`](ai/README.md) ou [`frontend/`](frontend/README.md).
+
+## Structure du monorepo
+
+```text
+doxa-tc-xiii/
+├── backend/             # API FastAPI, migrations, RBAC, audit, emails
+├── ai/                  # Service LangGraph : agents, RAG, HITL, prompts
+├── frontend/            # React / TypeScript / Vite
+├── seed/                # Ingestion et indexation du dataset
+├── tests/               # Tests unitaires IA (racine)
+├── docs/                # Guides, PRD et analyse
+├── docker-compose.yml   # Stack complète
+└── .env.example         # Variables partagées
+```
 
 ## Tests
 
-Depuis la racine du dépôt, dans PowerShell :
-
 ```powershell
-# IA : suites unitaires (mock, sans réseau ; nécessite ai\.venv)
+# IA (mock, sans réseau ; nécessite ai\.venv)
 .\ai\run-tests.ps1
 
-# IA : suites unitaires + E2E contre les services Docker réels
-# (stack démarrée, données de démo présentes, mot de passe des comptes de démo)
+# IA : E2E contre la stack Docker (démarrée, avec données de démo)
 $env:DOXA_E2E_PASSWORD = "<mot_de_passe_des_comptes_de_demo>"
 .\ai\run-tests.ps1 -RealBackend
 
-# Backend : base de test pgvector + event loop Selector sous Windows
+# Backend (Windows : event loop Selector)
 cd backend
 $env:TEST_DATABASE_URL = "postgresql+psycopg://doxa:doxa_dev_password@localhost:5432/doxa_test"
 .\.venv\Scripts\python.exe -c "import asyncio, pytest, sys; asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy()); sys.exit(pytest.main(['-q']))"
@@ -79,42 +158,51 @@ npm run build
 npm test
 ```
 
-La CI GitHub Actions (`.github/workflows/ci.yml`) exécute les suites unitaires
-en mode mock sur Ubuntu avec PostgreSQL/pgvector et Node 22. Les tests E2E réels
-(`ai/tests_e2e`) ne sont pas lancés en CI car ils nécessitent la stack et les
-données de démonstration.
+La [CI](.github/workflows/ci.yml) exécute les tests Backend, IA (mode mock) et Frontend. Les E2E réels n'y sont pas lancés.
 
-## Déploiement Docker
+## Règles métier figées
 
-Le `docker-compose.yml` racine construit les trois services applicatifs :
-- `backend/Dockerfile` : migrations Alembic puis Uvicorn (`:8000`)
-- `ai/Dockerfile` : microservice FastAPI/LangGraph (`:8001`)
-- `frontend/Dockerfile` : build Vite servi par Nginx avec fallback SPA (`:5173`)
+> [!IMPORTANT]
+> À ne pas casser.
 
-Renseigner au minimum `JWT_SECRET` (identique Backend/AI), `MAGIC_LINK_SECRET`,
-`LLM_API_KEY`, `LLM_MODEL` dans `.env` avant un déploiement partagé.
-Pour activer l'upload de documents candidats via l'API, renseigner aussi
-`AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
-`AWS_REGION` et `DOCUMENTS_BUCKET` (bucket S3-compatible privé, par exemple
-Neon Object Storage). Sans ces variables, le reste fonctionne mais l'upload
-candidat répond `503 STORAGE_UNAVAILABLE`.
+- **Grille d'évaluation** : le Manager propose les critères, la DRH valide et fige par version (`PROPOSED → FROZEN`).
+- **Planification et reprogrammation** : **exclusivement l'Évaluateur interne** (`CDC p. 4–6, 11` ; la mention « recruteur » en `CDC p. 8` est un erratum des auteurs). L'évaluateur opérationnel signale son indisponibilité ; le Recruteur est notifié et suit l'état en lecture seule.
+- **Clôture de l'offre** : réservée au Recruteur (`OPEN → CLOSED`), avec révocation immédiate de l'accès des évaluateurs opérationnels aux CV.
+- **Rétention** : candidatures évaluées conservées **1 an maximum**.
+- **Candidat** : emails transactionnels et page `/c/:token`, sans compte, 3 à 5 créneaux anonymisés, aucun LLM exposé.
+- **Sécurité IA** : JWT propagé (zéro clé admin, zéro SQL direct), HITL avant toute écriture, scores calculés par le Backend.
 
-## Règles métier figées (à ne pas casser)
+## État du projet et limites
 
-- **Grille d'évaluation** : le **Manager** propose les critères → la **DRH** valide et fige par version (`PROPOSED → FROZEN`).
-- **Planification / reprogrammation** : **exclusivement l'Évaluateur interne** (`CDC p. 4–6, 11` ; la mention « recruteur » en `CDC p. 8` est un erratum des auteurs). L'évaluateur opérationnel signale son indisponibilité ; le Recruteur est notifié et suit l'état en lecture seule.
-- **Clôture de l'offre** : réservée au **Recruteur** (`OPEN → CLOSED`) → révocation immédiate des accès `OPERATIONAL_EVALUATOR` aux CV de l'offre.
-- **Rétention** : candidatures évaluées conservées **1 an max** (`retention_expires_at`).
-- **Candidat** : **emails transactionnels (`Mailpit`) + mini-page `/c/:token`** (sans compte, 3–5 créneaux anonymisés, zéro LLM exposé).
-- **Sécurité IA** : propagation JWT obligatoire (zéro clé admin, zéro SQL direct), **HITL obligatoire** avant toute écriture, **calcul des scores 100 % Backend déterministe**.
+Le Backend et le service IA implémentent le parcours complet et sont couverts par des tests automatisés. Le branchement du Frontend sur l'API réelle reste **partiel** :
 
-## Workflow Git (équipe de 8 — sprint 30 h)
+- certains écrans utilisent encore des données locales ou des identifiants fixes ;
+- certains contrats (réponse candidat, création d'entretien, indisponibilité, soumission de grille) divergent du Backend ;
+- le mode démo (`VITE_USE_MOCKS=true`) ne vérifie aucune règle métier ;
+- les embeddings `local-hash` ont une sémantique limitée ;
+- la purge de rétention se déclenche manuellement, et les sessions IA sont en mémoire.
 
-- **`main`** : toujours fonctionnelle et démontrable (PR obligatoire ou merge validé aux jalons `H2`, `H12`, `H22`, `H27`).
-- Branches recommandées :
-  - `feat/backend-*` (`BE-A`, `BE-B`)
-  - `feat/frontend-*` (`FE-A`, `FE-B`)
-  - `feat/ai-*` (`AI-A`, `AI-B`)
-  - `docs/ux-*` (`UX-A`, `UX-B`)
-- **Code Freeze strict à `H27`**.
-- **Ne jamais commiter `.env`, clés API ni CV bruts (`seed/raw/`).**
+Détails : [guide global](docs/GUIDE_GLOBAL.md#8-état-réel-et-limites-connues) et [limites du Frontend](docs/GUIDE_FRONTEND.md#9-limites-et-travaux-dalignement-prioritaires).
+
+## Documentation de référence
+
+| Guide (tel qu'implémenté) | Contenu |
+|---|---|
+| [GUIDE_GLOBAL](docs/GUIDE_GLOBAL.md) | Vue d'ensemble, acteurs, sécurité, limites |
+| [GUIDE_BACKEND](docs/GUIDE_BACKEND.md) | Modèle de données, API, RBAC, scoring |
+| [GUIDE_IA](docs/GUIDE_IA.md) | Agents, HITL, RAG, prompts |
+| [GUIDE_FRONTEND](docs/GUIDE_FRONTEND.md) | Routes, espaces, couches API, mocks |
+
+| Spécification d'origine |
+|---|
+| [Analyse du CDC et de l'Annexe](docs/analyse_projet_doxa_tc13.md) |
+| [PRD UI/UX](docs/PRD_UI_UX.md) |
+| [PRD Backend](docs/PRD_BACKEND.md) |
+| [PRD Frontend](docs/PRD_FRONTEND.md) |
+| [PRD Agentic AI](docs/PRD_AGENTIC_AI.md) |
+
+## Contribuer
+
+- `main` reste toujours fonctionnelle et démontrable : les changements passent par PR.
+- Branches : `feat/backend-*`, `feat/frontend-*`, `feat/ai-*`, `docs/ux-*`.
+- **Ne jamais commiter** `.env`, clés API ni CV bruts (`seed/raw/`).
